@@ -31,6 +31,15 @@ class OcConnectorMapping(models.Model):
             ('local_res_id', '=', local_id),
             ('direction', '=', 'push'),
         ], limit=1)
+        if not rec:
+            # Two-way models (contacts): a record that ORIGINATED on the other
+            # side only has a 'pull' mapping here. It still points at the
+            # right remote record, so use it when sending changes back.
+            rec = self.search([
+                ('local_model', '=', model),
+                ('local_res_id', '=', local_id),
+                ('direction', '=', 'pull'),
+            ], limit=1)
         return rec.remote_res_id if rec else False
 
     @api.model

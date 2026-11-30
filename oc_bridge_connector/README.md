@@ -4,7 +4,8 @@ Syncs, in real time, over a simple authenticated HTTP/JSON endpoint:
 
 | Direction | Data |
 |---|---|
-| **Enterprise → Community** | Products, UoM, Customers (`res.partner`), Pricelists |
+| **Enterprise → Community** | Products, UoM, Pricelists |
+| **Both directions** | Contacts / Customers / Vendors (`res.partner`) |
 | **Community → Enterprise** | Quotations & Sales Orders |
 
 No third-party middleware, message broker, or hosting is required — the same
@@ -44,7 +45,8 @@ firewall/reverse-proxy for `/oc_connector/receive` on each side).
 ## 3. Test it
 
 1. On Enterprise, create or edit a product, a customer, or a pricelist.
-   Within a second or two it should appear on Community.
+   Within a second or two it should appear on Community. Do the same with a
+   contact on **Community** and check it arrives on Enterprise.
 2. On Community, create a quotation and add a couple of lines. Within a
    second or two it should appear on Enterprise as a Sales Order, with the
    Community order number stored in the "Customer Reference" field so you
@@ -111,3 +113,49 @@ timeout is 3 s. Nothing is queued until the Remote URL and API key are set,
 and nothing is pushed while the module itself is being installed/updated.
 Dependency changed from `sale_management` to `sale` (lighter install).
 
+---
+
+## 20.0.1.2.0 - contacts sync both ways
+
+Salespersons can now create contacts directly on Community, so
+`res.partner` is synced **Enterprise <-> Community** (previously Enterprise ->
+Community only). Products, UoM and pricelists are still Enterprise -> Community;
+sales orders are still Community -> Enterprise.
+
+- `res_partner.py`: removed the "Enterprise only" role check; both roles push.
+  A write only queues a push if one of the synced fields changed (name,
+  is_company, email, phone, street, street2, city, zip, country, state, vat,
+  ref), so unrelated writes (e.g. customer rank on sale confirmation) do not
+  flood the queue.
+- `connector_mapping.get_remote_id`: falls back to the 'pull' mapping, so a
+  contact that originated on the other side is updated, not duplicated, when
+  edited here.
+- `_oc_receive_res_partner`: uses the sender's `_remote_id` hint to find the
+  exact record before falling back to VAT / email / name matching.
+- No ping-pong: the receiving side applies changes with
+  `oc_connector_sync=True`, which never queues a push.
+- **Upgrade both databases** to this version. The payload format is unchanged,
+  so no data migration is needed.
+- Conflict rule: last write wins. If the same contact is edited on both sides
+  between two syncs, the later push overwrites the earlier one.
+- Contacts that already exist on Community from before this version are not
+  pushed retroactively; they sync the next time one of their synced fields is
+  edited.
+
+---
+
+## 20.0.1.3.0 - initial sync button
+
+New **Sync Existing Records** button on Settings > Connector Bridge. The
+connector only queues records that are created/edited after it is configured,
+so a database that already holds data (typical on production) stayed empty
+until each record was touched by hand. The button queues everything that
+already exists:
+
+- Enterprise: UoM, Products, Pricelists, then Contacts.
+- Community: Contacts.
+- Contacts linked to a user, and the companies' own partners, are skipped.
+- Sales Orders are not included (re-save the ones you want to replay).
+
+Press it after saving URL / API key / role on BOTH sides and after Test
+Connection succeeds. It is safe to press again; nothing is duplicated.

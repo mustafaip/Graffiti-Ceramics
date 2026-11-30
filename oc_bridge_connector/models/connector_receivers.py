@@ -12,7 +12,7 @@ class OcConnectorReceivers(models.AbstractModel):
     def _oc_receive_ping(self, operation, data, remote_id):
         return 0
 
-    # ---- res.partner (Enterprise -> Community) --------------------------
+    # ---- res.partner (two-way: Enterprise <-> Community) ------------------
     def _oc_receive_res_partner(self, operation, data, remote_id):
         if operation == 'unlink':
             return self._oc_unlink_by_remote('res.partner', remote_id)
@@ -24,6 +24,16 @@ class OcConnectorReceivers(models.AbstractModel):
             domain = [('email', '=', match['email'])]
         else:
             domain = [('name', '=', match.get('name'))]
+
+        # The sender tells us which of OUR records it believes this is
+        # (`_remote_id`). That is the most reliable match when the contact
+        # originated here and was later edited on the other side, e.g. a rename
+        # on a contact with no VAT/email, which business-key matching would
+        # turn into a duplicate. Only used when no mapping exists yet
+        # (_oc_find_or_create checks mappings first) and the record still exists.
+        hinted_id = data.get('_remote_id')
+        if hinted_id and self.env['res.partner'].sudo().browse(hinted_id).exists():
+            domain = [('id', '=', hinted_id)]
 
         country = self.env['res.country'].sudo().search([('code', '=', data.get('country_code'))], limit=1)
         state = self.env['res.country.state'].sudo().search([('name', '=', data.get('state_name'))], limit=1)

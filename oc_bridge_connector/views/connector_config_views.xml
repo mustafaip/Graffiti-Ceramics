@@ -9,6 +9,9 @@
                 <header>
                     <button name="action_test_connection" type="object" string="Test Connection"
                             class="btn-secondary"/>
+                    <button name="action_queue_existing_records" type="object"
+                            string="Sync Existing Records" class="btn-secondary"
+                            confirm="Queue ALL existing records (contacts, and on Enterprise also products, UoM and pricelists) for sync to the other instance? Save your settings first. This can take a few minutes to send."/>
                 </header>
                 <sheet>
                     <group>

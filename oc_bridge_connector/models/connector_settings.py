@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 from odoo import models, fields, api
+from odoo.exceptions import UserError
 
 
 class OcConnectorSettings(models.Model):
@@ -74,6 +75,58 @@ class OcConnectorSettings(models.Model):
                 return self.create({})
         except Exception:
             return self.search([], limit=1)
+
+    def action_queue_existing_records(self):
+        """One-off "initial sync": queues every record that already exists.
+
+        The connector only queues a record when it is created/edited AFTER the
+        module is configured, so data that pre-dates the install (the normal
+        situation on a production database) never syncs by itself. This button
+        queues it all; the background job then sends it in batches and the
+        mapping table fills up. Safe to press more than once: jobs are
+        de-duplicated per record and the remote matches by business key, so
+        nothing is duplicated.
+
+        Enterprise : UoM, Products, Pricelists, Contacts   (in that order)
+        Community  : Contacts
+        (Sales Orders are deliberately not included: old quotations should not
+        be bulk-replayed into Enterprise. Edit/re-save the ones you want.)
+        """
+        self.ensure_one()
+        if not (self.remote_url and self.api_key):
+            raise UserError("Set the Remote Odoo URL and Shared API Key first, and "
+                            "save - nothing can be queued until they are configured.")
+        # Contacts: skip internal users' partners and the companies' own
+        # partners - they are not customers/vendors and name-matching them
+        # across two databases could merge unrelated records.
+        company_partners = self.env['res.company'].sudo().search([]).partner_id.ids
+        partners = self.env['res.partner'].sudo().search([
+            ('user_ids', '=', False),
+            ('id', 'not in', company_partners),
+        ])
+        counts = []
+        if self.role == 'enterprise':
+            # order matters: pricelist rules reference products by internal reference
+            for label, recs in (
+                ('UoM', self.env['uom.uom'].sudo().search([])),
+                ('Products', self.env['product.template'].sudo().search([])),
+                ('Pricelists', self.env['product.pricelist'].sudo().search([])),
+            ):
+                recs._oc_maybe_push('create')
+                counts.append(f"{len(recs)} {label}")
+        partners._oc_maybe_push('create')
+        counts.append(f"{len(partners)} Contacts")
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Connector Bridge - Initial Sync',
+                'message': "Queued: " + ", ".join(counts) + ". They are sent in the "
+                           "background - watch Connector Bridge > Sync Queue.",
+                'type': 'success',
+                'sticky': False,
+            },
+        }
 
     def action_test_connection(self):
         """Pings the OTHER instance right now, using the current saved values,

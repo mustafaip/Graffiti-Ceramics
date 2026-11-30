@@ -1,6 +1,13 @@
 # -*- coding: utf-8 -*-
 from odoo import models, api
 
+# Fields that _oc_partner_payload() sends. A write touching none of these
+# does not need a push.
+OC_PARTNER_SYNC_FIELDS = {
+    'name', 'is_company', 'email', 'phone', 'street', 'street2', 'city',
+    'zip', 'country_id', 'state_id', 'vat', 'ref',
+}
+
 
 class ResPartner(models.Model):
     _name = 'res.partner'
@@ -14,13 +21,19 @@ class ResPartner(models.Model):
 
     def write(self, vals):
         res = super().write(vals)
-        if not self.env.context.get('oc_connector_sync'):
+        # Only queue a push if a synced field was touched. Contacts are now
+        # synced both ways, and Odoo writes to partners for unrelated reasons
+        # (e.g. customer_rank on every sale confirmation), which would
+        # otherwise flood the queue with no-op pushes.
+        if not self.env.context.get('oc_connector_sync') and OC_PARTNER_SYNC_FIELDS & set(vals):
             self._oc_maybe_push('write')
         return res
 
     def _oc_maybe_push(self, operation):
-        if self._oc_role() != 'enterprise':
-            return  # Enterprise is the master for customers
+        # Contacts sync in BOTH directions (Enterprise <-> Community), so there
+        # is deliberately no role check here. Loops are prevented because the
+        # receiving side applies changes with context oc_connector_sync=True,
+        # which _oc_push() ignores.
         self._oc_push(operation, 'res.partner', self._oc_partner_payload)
 
     def _oc_partner_payload(self, rec):
