@@ -85,6 +85,13 @@ class SaleOrderLine(models.Model):
         code = alt.code or product.default_code
         return "[%s] %s" % (code, base) if code else base
 
+    def _prepare_invoice_line(self, **optional_values):
+        """Carry the alternate name over to the invoice line."""
+        res = super()._prepare_invoice_line(**optional_values)
+        if not self.display_type and self.alternate_name_id:
+            res.setdefault("alternate_name_id", self.alternate_name_id.id)
+        return res
+
     def _get_sale_order_line_multiline_description_sale(self):
         description = super()._get_sale_order_line_multiline_description_sale()
         alt = self._get_alternate_name()
