@@ -34,11 +34,10 @@
                 <separator/>
                 <filter name="previews" string="Previews" domain="[('dry_run', '=', True)]"/>
                 <filter name="real" string="Real syncs" domain="[('dry_run', '=', False)]"/>
-                <group expand="0" string="Group By">
-                    <filter name="group_result" string="Result" context="{'group_by': 'result'}"/>
-                    <filter name="group_model" string="Model" context="{'group_by': 'model'}"/>
-                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
-                </group>
+                <separator/>
+                <filter name="group_result" string="Result" context="{'group_by': 'result'}"/>
+                <filter name="group_model" string="Model" context="{'group_by': 'model'}"/>
+                <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
             </search>
         </field>
     </record>
