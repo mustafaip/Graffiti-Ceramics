@@ -36,7 +36,10 @@ class OcConnectorController(http.Controller):
                 return self._json_response(
                     {'success': False, 'error': f'No handler registered for model {model}'})
 
-            local_res_id = handler(operation, data, local_id)
+            # Savepoint: if a handler fails half way, nothing it did is kept
+            # (the HTTP request would otherwise still commit partial work).
+            with request.env.cr.savepoint():
+                local_res_id = handler(operation, data, local_id)
             if isinstance(local_res_id, dict):  # handler wants to return extra info
                 return self._json_response({'success': True, **local_res_id})
             return self._json_response({'success': True, 'local_id': local_res_id})

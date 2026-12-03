@@ -15,6 +15,15 @@ BATCH_LIMIT = 200            # max jobs per cron run
 TIME_BUDGET_SECONDS = 45     # stop early and re-trigger rather than hit the cron time limit
 CRON_XMLID = 'oc_bridge_connector.ir_cron_oc_connector_retry'
 
+# What the receiving side reports back, shown in the "Result" column.
+OUTCOME_LABELS = {
+    'created': 'Created on remote',
+    'updated': 'Updated on remote',
+    'existing': 'Already existed - linked, NOT changed',
+    'would_create': 'PREVIEW: would create',
+    'would_match': 'PREVIEW: already exists (would link, not change)',
+}
+
 
 class OcConnectorQueue(models.Model):
     """Outbound sync queue. Every create/write on a synced record adds (or
@@ -46,6 +55,13 @@ class OcConnectorQueue(models.Model):
     ], default='pending', required=True, index=True)
     retries = fields.Integer(default=0)
     last_error = fields.Text()
+    link_only = fields.Boolean(
+        help="Initial-sync job: if the remote already has this record, just link the two "
+             "and change nothing on the remote. Only create what is missing.")
+    dry_run = fields.Boolean(
+        help="Preview job: the remote only reports what it WOULD do. Nothing is "
+             "created, changed or linked on either side.")
+    result = fields.Char(readonly=True, help="What the remote did with this record.")
 
     # ------------------------------------------------------------------
     def _oc_wake_cron(self):
@@ -62,6 +78,10 @@ class OcConnectorQueue(models.Model):
         if not rec.exists():
             return None
         payload = self.env['oc.connector.mixin']._oc_build_payload(rec, job.payload_builder)
+        if job.link_only or job.dry_run:
+            payload['_link_only'] = True
+        if job.dry_run:
+            payload['_dry_run'] = True
         return json.dumps(payload)
 
     def _retry_one(self, job):
@@ -73,10 +93,14 @@ class OcConnectorQueue(models.Model):
                 job.write({'state': 'done', 'last_error': 'Record no longer exists - nothing to send.'})
                 return True
             result = Mixin._oc_send_raw(job.model, job.operation, payload, job.res_id)
-            if result.get('local_id'):
+            if result.get('local_id') and not job.dry_run:
                 self.env['oc.connector.mapping'].sudo().set_mapping(
                     job.model, job.res_id, result['local_id'], direction='push')
-            job.write({'state': 'done', 'last_error': False})
+            job.write({
+                'state': 'done',
+                'last_error': False,
+                'result': OUTCOME_LABELS.get(result.get('outcome')) or False,
+            })
             return True
         except Exception as e:  # noqa: BLE001
             job.write({

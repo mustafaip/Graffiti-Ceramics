@@ -4,8 +4,8 @@ Syncs, in real time, over a simple authenticated HTTP/JSON endpoint:
 
 | Direction | Data |
 |---|---|
-| **Enterprise → Community** | Products, UoM, Pricelists |
-| **Both directions** | Contacts / Customers / Vendors (`res.partner`) |
+| **Enterprise → Community** | UoM, Pricelists |
+| **Both directions** | Contacts / Customers / Vendors (`res.partner`), Products |
 | **Community → Enterprise** | Quotations & Sales Orders |
 
 No third-party middleware, message broker, or hosting is required — the same
@@ -159,3 +159,31 @@ already exists:
 
 Press it after saving URL / API key / role on BOTH sides and after Test
 Connection succeeds. It is safe to press again; nothing is duplicated.
+
+---
+
+## 20.0.1.4.0 - products both ways, duplicate-safe initial sync
+
+- **Products (`product.template`) now sync both ways**, matched by internal
+  reference (else name). A write only queues a push if a synced field changed.
+  Last write wins if both sides edit the same product between syncs.
+- **Purchase Orders** (Community -> Enterprise) live in the separate add-on
+  `oc_bridge_connector_purchase`, so Purchase is never force-installed. They
+  arrive on Enterprise as DRAFT RFQs only.
+- **Link-only initial sync.** *Sync Existing Records* now never overwrites or
+  duplicates: if the other side already has the record it is linked and left
+  untouched; only missing records are created. Community sends Contacts,
+  Products, Sales Orders, then Purchase Orders (cancelled orders skipped).
+  Orders always land as drafts - auto-confirm is bypassed during this sync.
+- **Preview Sync (no changes)** button: same run, but the other side only
+  reports what it WOULD do. Nothing is created, changed or linked anywhere.
+- **Sync Queue** has a new *Result* column (Created / Updated / Already existed
+  - linked, NOT changed / PREVIEW ...), filters and group-by.
+- Receiving an order whose customer is unknown now creates the customer WITH
+  its VAT/email, so the real contact finds it later instead of duplicating it.
+- Receiving an order line whose product does not exist yet now fails the job
+  (and retries) instead of silently creating a line with no product.
+- Handlers run in a savepoint: a failed record leaves nothing half-applied.
+- Matching now also considers archived records, so an archived twin is found
+  instead of duplicated.
+- Both Community and Enterprise must run this version.

@@ -11,15 +11,42 @@
                 <field name="res_id"/>
                 <field name="operation"/>
                 <field name="state" decoration-danger="state == 'failed'" decoration-success="state == 'done'"/>
+                <field name="result"/>
                 <field name="retries"/>
                 <field name="last_error"/>
+                <field name="link_only" optional="hide"/>
+                <field name="dry_run" optional="hide"/>
             </list>
+        </field>
+    </record>
+
+    <record id="view_oc_connector_queue_search" model="ir.ui.view">
+        <field name="name">oc.connector.queue.search</field>
+        <field name="model">oc.connector.queue</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="model"/>
+                <field name="result"/>
+                <field name="last_error"/>
+                <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
+                <filter name="pending" string="Pending" domain="[('state', '=', 'pending')]"/>
+                <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <separator/>
+                <filter name="previews" string="Previews" domain="[('dry_run', '=', True)]"/>
+                <filter name="real" string="Real syncs" domain="[('dry_run', '=', False)]"/>
+                <group expand="0" string="Group By">
+                    <filter name="group_result" string="Result" context="{'group_by': 'result'}"/>
+                    <filter name="group_model" string="Model" context="{'group_by': 'model'}"/>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
         </field>
     </record>
 
     <record id="action_oc_connector_queue" model="ir.actions.act_window">
         <field name="name">Sync Queue</field>
         <field name="res_model">oc.connector.queue</field>
+        <field name="search_view_id" ref="view_oc_connector_queue_search"/>
         <field name="view_mode">list,form</field>
     </record>
 
@@ -39,6 +66,9 @@
                         <field name="operation"/>
                         <field name="state"/>
                         <field name="retries"/>
+                        <field name="result"/>
+                        <field name="link_only"/>
+                        <field name="dry_run"/>
                     </group>
                     <group>
                         <field name="payload"/>

@@ -100,16 +100,22 @@ class OcConnectorMixin(models.AbstractModel):
         Queue = self.env['oc.connector.queue'].sudo()
         builder_name = build_payload.__name__
         queued = False
+        # Set by the "Sync Existing Records" / "Preview" buttons only.
+        dry_run = bool(ctx.get('oc_dry_run'))
+        link_only = bool(ctx.get('oc_link_only')) or dry_run
         for rec in self:
             # One open job per record is enough: payload is built at send time.
+            # Preview jobs are kept apart from real ones so they never swallow each other.
             job = Queue.search([
                 ('model', '=', model_name), ('res_id', '=', rec.id),
-                ('operation', '!=', 'unlink'),
+                ('operation', '!=', 'unlink'), ('dry_run', '=', dry_run),
                 ('state', 'in', ['pending', 'failed']), ('retries', '<', MAX_RETRIES),
             ], limit=1)
             if job:
                 if job.state == 'failed':
                     job.state = 'pending'
+                if job.link_only and not link_only:
+                    job.link_only = False  # a real edit arrived: it must be applied
             else:
                 Queue.create({
                     'model': model_name,
@@ -117,6 +123,8 @@ class OcConnectorMixin(models.AbstractModel):
                     'operation': operation,
                     'payload_builder': builder_name,
                     'state': 'pending',
+                    'link_only': link_only,
+                    'dry_run': dry_run,
                 })
             queued = True
         if queued:
@@ -126,27 +134,63 @@ class OcConnectorMixin(models.AbstractModel):
     # Inbound: find-or-create a local record from a remote payload
     # ------------------------------------------------------------------
     @api.model
-    def _oc_find_or_create(self, model_name, domain, values, remote_id):
+    def _oc_existing_record(self, model_name, domain, remote_id):
+        """The local record that corresponds to `remote_id`, or an empty
+        recordset. Mapping first, then the business-key `domain`. Archived
+        records are searched too, so an archived twin is found instead of
+        being duplicated next to it."""
+        Mapping = self.env['oc.connector.mapping'].sudo()
+        Model = self.env[model_name].sudo().with_context(active_test=False)
+        local_id = Mapping.get_local_id(model_name, remote_id)
+        record = Model.browse(local_id).exists() if local_id else Model.browse()
+        if not record and domain:
+            record = Model.search(domain, limit=1)
+        return record
+
+    @api.model
+    def _oc_preflight(self, model_name, domain, remote_id, data):
+        """Handles the two safe modes, at the very top of every receiver.
+
+        * Preview (`_dry_run`): look up only. Reports "would create" /
+          "would match". Writes nothing at all.
+        * Link only (`_link_only`, initial sync): if the record already exists
+          here, link it and return WITHOUT touching it - this is the
+          "if it is a duplicate, skip it" rule. If it does not exist, returns
+          None and the receiver carries on and creates it normally.
+
+        Returns a result dict to hand straight back, or None to carry on.
+        """
+        if not (data.get('_dry_run') or data.get('_link_only')):
+            return None
+        record = self._oc_existing_record(model_name, domain, remote_id)
+        if data.get('_dry_run'):
+            return {'local_id': record.id or False,
+                    'outcome': 'would_match' if record else 'would_create'}
+        if record:
+            self.env['oc.connector.mapping'].sudo().set_mapping(
+                model_name, record.id, remote_id, direction='pull')
+            return {'local_id': record.id, 'outcome': 'existing'}
+        return None
+
+    @api.model
+    def _oc_find_or_create(self, model_name, domain, values, remote_id, with_outcome=False):
         """Generic find-or-create used by the receiving handlers.
 
         1. Look up an existing mapping for this remote_id.
         2. Otherwise, look up by business-key `domain`.
         3. Otherwise create a new record.
         Always (re)writes `values` so updates flow through too.
+        Returns the local id, or (id, 'created' | 'updated') if with_outcome.
         """
-        Mapping = self.env['oc.connector.mapping'].sudo()
         Model = self.env[model_name].sudo()
-
-        local_id = Mapping.get_local_id(model_name, remote_id)
-        record = Model.browse(local_id) if local_id else Model.browse()
-
-        if not record.exists() and domain:
-            record = Model.search(domain, limit=1)
-
-        if record.exists():
+        record = self._oc_existing_record(model_name, domain, remote_id)
+        if record:
             record.write(values)
+            outcome = 'updated'
         else:
             record = Model.create(values)
+            outcome = 'created'
 
-        Mapping.set_mapping(model_name, record.id, remote_id, direction='pull')
-        return record.id
+        self.env['oc.connector.mapping'].sudo().set_mapping(
+            model_name, record.id, remote_id, direction='pull')
+        return (record.id, outcome) if with_outcome else record.id

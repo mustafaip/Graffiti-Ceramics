@@ -76,57 +76,91 @@ class OcConnectorSettings(models.Model):
         except Exception:
             return self.search([], limit=1)
 
-    def action_queue_existing_records(self):
-        """One-off "initial sync": queues every record that already exists.
+    # ------------------------------------------------------------------
+    # Initial sync of data that already exists
+    # ------------------------------------------------------------------
+    def _oc_queue_existing(self, dry_run):
+        """Queues every record that already exists, in link-only mode.
 
         The connector only queues a record when it is created/edited AFTER the
-        module is configured, so data that pre-dates the install (the normal
-        situation on a production database) never syncs by itself. This button
-        queues it all; the background job then sends it in batches and the
-        mapping table fills up. Safe to press more than once: jobs are
-        de-duplicated per record and the remote matches by business key, so
-        nothing is duplicated.
+        module is configured, so data that pre-dates the install never syncs by
+        itself. Link-only means: if the other side already has the record
+        (matched by VAT / email / name for contacts, internal reference / name
+        for products, the Community order number for orders) it is LINKED and
+        left exactly as it is - never duplicated, never overwritten. Only what
+        is missing on the other side gets created.
+
+        dry_run=True sends the same jobs as a PREVIEW: the other side only
+        answers "would create" / "already exists"; nothing is changed anywhere.
 
         Enterprise : UoM, Products, Pricelists, Contacts   (in that order)
-        Community  : Contacts
-        (Sales Orders are deliberately not included: old quotations should not
-        be bulk-replayed into Enterprise. Edit/re-save the ones you want.)
+        Community  : Contacts, Products, Sales Orders, Purchase Orders
+                     (orders last, so their customers / products exist first;
+                     cancelled orders are skipped; Purchase Orders only when the
+                     oc_bridge_connector_purchase add-on is installed)
+        Orders always land as DRAFT on Enterprise during this initial sync.
         """
         self.ensure_one()
         if not (self.remote_url and self.api_key):
             raise UserError("Set the Remote Odoo URL and Shared API Key first, and "
                             "save - nothing can be queued until they are configured.")
+        env = self.env
         # Contacts: skip internal users' partners and the companies' own
         # partners - they are not customers/vendors and name-matching them
         # across two databases could merge unrelated records.
-        company_partners = self.env['res.company'].sudo().search([]).partner_id.ids
-        partners = self.env['res.partner'].sudo().search([
+        company_partners = env['res.company'].sudo().search([]).partner_id.ids
+        partners = env['res.partner'].sudo().search([
             ('user_ids', '=', False),
             ('id', 'not in', company_partners),
         ])
-        counts = []
+        products = env['product.template'].sudo().search([])
+
+        steps = []  # (label, recordset) in the order they must be sent
         if self.role == 'enterprise':
-            # order matters: pricelist rules reference products by internal reference
-            for label, recs in (
-                ('UoM', self.env['uom.uom'].sudo().search([])),
-                ('Products', self.env['product.template'].sudo().search([])),
-                ('Pricelists', self.env['product.pricelist'].sudo().search([])),
-            ):
-                recs._oc_maybe_push('create')
-                counts.append(f"{len(recs)} {label}")
-        partners._oc_maybe_push('create')
-        counts.append(f"{len(partners)} Contacts")
+            steps = [
+                ('UoM', env['uom.uom'].sudo().search([])),
+                ('Products', products),
+                ('Pricelists', env['product.pricelist'].sudo().search([])),
+                ('Contacts', partners),
+            ]
+        else:
+            steps = [
+                ('Contacts', partners),
+                ('Products', products),
+                ('Sales Orders', env['sale.order'].sudo().search([('state', '!=', 'cancel')])),
+            ]
+            if 'purchase.order' in env and hasattr(env['purchase.order'], '_oc_maybe_push'):
+                steps.append(('Purchase Orders',
+                              env['purchase.order'].sudo().search([('state', '!=', 'cancel')])))
+
+        counts = []
+        for label, recs in steps:
+            recs.with_context(oc_link_only=True, oc_dry_run=dry_run)._oc_maybe_push('create')
+            counts.append(f"{len(recs)} {label}")
+        return counts
+
+    def _oc_notify(self, title, message):
         return {
             'type': 'ir.actions.client',
             'tag': 'display_notification',
-            'params': {
-                'title': 'Connector Bridge - Initial Sync',
-                'message': "Queued: " + ", ".join(counts) + ". They are sent in the "
-                           "background - watch Connector Bridge > Sync Queue.",
-                'type': 'success',
-                'sticky': False,
-            },
+            'params': {'title': title, 'message': message, 'type': 'success', 'sticky': True},
         }
+
+    def action_queue_existing_records(self):
+        counts = self._oc_queue_existing(dry_run=False)
+        return self._oc_notify(
+            "Connector Bridge - Sync Existing Records",
+            "Queued: " + ", ".join(counts) + ". Records the other side already has "
+            "are linked and left unchanged; only missing ones are created. Watch "
+            "Connector Bridge > Sync Queue (Result column).")
+
+    def action_preview_existing_records(self):
+        counts = self._oc_queue_existing(dry_run=True)
+        return self._oc_notify(
+            "Connector Bridge - Preview (no changes)",
+            "Preview queued for: " + ", ".join(counts) + ". NOTHING is created, "
+            "changed or linked on either side. Open Connector Bridge > Sync Queue, "
+            "filter 'Previews' and group by Result to see what would happen.")
 
     def action_test_connection(self):
         """Pings the OTHER instance right now, using the current saved values,
