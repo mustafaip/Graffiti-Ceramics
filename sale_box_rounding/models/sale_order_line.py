@@ -21,18 +21,33 @@ class SaleOrderLine(models.Model):
         help='Whole boxes. The quantity (SQM) is always rounded up to '
              'Boxes x SQM per Box. You can type it directly.')
     box_conversion_active = fields.Boolean(compute='_compute_box_conversion_active')
+    box_entry_active = fields.Boolean(compute='_compute_box_conversion_active')
 
     # ------------------------------------------------------------------
     # helpers
     # ------------------------------------------------------------------
     @api.model
+    def _box_factors(self, product):
+        """(size of one piece in the product's unit, pieces per box).
+
+        A product sold per piece (unit "Units") only needs Pieces per Box:
+        one piece is then one unit, so typing Pieces fills Qty and Boxes."""
+        if not product:
+            return 0.0, 0
+        sqm_per_piece = product.sqm_per_piece
+        if not sqm_per_piece and product.pieces_per_box > 0:
+            unit = self.env.ref('uom.product_uom_unit', raise_if_not_found=False)
+            if unit and product.uom_id == unit:
+                sqm_per_piece = 1.0
+        return sqm_per_piece, product.pieces_per_box
+
+    @api.model
     def _box_is_active(self, product, uom):
-        """Rounding applies only to a real product line that has both
-        factors AND is sold in the product's own unit (SQM)."""
+        """Conversion applies only to a real product line whose piece size is
+        known AND that is sold in the product's own unit (e.g. SQM)."""
         return bool(
             product
-            and product.sqm_per_piece > 0
-            and product.pieces_per_box > 0
+            and box_math.can_convert(*self._box_factors(product))
             and (not uom or uom == product.uom_id)
         )
 
@@ -42,7 +57,7 @@ class SaleOrderLine(models.Model):
         if not self._box_is_active(product, uom):
             return {}
         res = box_math.normalize(
-            driver, value, product.sqm_per_piece, product.pieces_per_box,
+            driver, value, *self._box_factors(product),
             qty_digits=self.env['decimal.precision'].precision_get('Product Unit'))
         if not res:
             return {}
@@ -73,9 +88,12 @@ class SaleOrderLine(models.Model):
     @api.depends('product_id', 'product_uom_id', 'display_type')
     def _compute_box_conversion_active(self):
         for line in self:
-            line.box_conversion_active = (
+            active = bool(
                 not line.display_type
                 and line._box_is_active(line.product_id, line.product_uom_id))
+            line.box_conversion_active = active
+            line.box_entry_active = active and box_math.can_use_boxes(
+                *line._box_factors(line.product_id))
 
     def _box_apply_onchange(self, driver, value):
         for line in self:

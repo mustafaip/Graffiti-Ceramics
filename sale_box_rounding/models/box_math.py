@@ -9,33 +9,74 @@ def _ceil_ratio(numerator, denominator):
     return int(math.ceil(round(numerator / denominator, RATIO_DIGITS)))
 
 
+def _ceil_qty_ratio(qty, denominator, qty_digits):
+    """Like _ceil_ratio, for a quantity that was itself rounded to
+    `qty_digits`: 3 pieces of 0.333 = 0.999, stored as 1.00, must still give
+    3 pieces (not 4) when the line is re-read."""
+    tolerance = 0.5 * 10 ** -qty_digits if qty_digits is not None else 0.0
+    return max(_ceil_ratio(qty - tolerance, denominator), 0)
+
+
+def _ceil(value):
+    return max(int(math.ceil(round(value, RATIO_DIGITS))), 0)
+
+
 def box_area(sqm_per_piece, pieces_per_box):
     return (sqm_per_piece or 0.0) * (pieces_per_box or 0)
+
+
+def can_convert(sqm_per_piece, pieces_per_box):
+    """Pieces <-> quantity works as soon as one piece has a known size."""
+    return (sqm_per_piece or 0.0) > 0
+
+
+def can_use_boxes(sqm_per_piece, pieces_per_box):
+    return can_convert(sqm_per_piece, pieces_per_box) and (pieces_per_box or 0) > 0
 
 
 def normalize(driver, value, sqm_per_piece, pieces_per_box, qty_digits=2):
     """Return {'qty', 'boxes', 'pieces'} for the field the user just changed.
 
-    driver: 'qty' (SQM), 'boxes' or 'pieces'. Quantities are always rounded UP
-    to a whole number of boxes. Returns None when the factors are missing or
-    when there is nothing to round (negative quantity, e.g. a return).
+    driver: 'qty' (product unit, normally SQM), 'boxes' or 'pieces'.
+
+    * Both factors known: everything is rounded UP to whole boxes.
+    * Only the piece size known (no box size): rounded UP to whole pieces,
+      boxes stay 0.
+
+    Returns None when nothing can be converted (no piece size, typing boxes
+    on a product without a box size, or a negative quantity, e.g. a return).
     """
-    area = box_area(sqm_per_piece, pieces_per_box)
-    if area <= 0 or (pieces_per_box or 0) <= 0:
+    if not can_convert(sqm_per_piece, pieces_per_box):
         return None
     value = value or 0.0
+    if value < 0:
+        return None
+    if can_use_boxes(sqm_per_piece, pieces_per_box):
+        area = box_area(sqm_per_piece, pieces_per_box)
+        if driver == 'qty':
+            boxes = _ceil_qty_ratio(value, area, qty_digits) if value > 0 else 0
+        elif driver == 'boxes':
+            boxes = _ceil(value)
+        elif driver == 'pieces':
+            boxes = _ceil_ratio(value, pieces_per_box) if value > 0 else 0
+        else:
+            raise ValueError(driver)
+        return {
+            'qty': round(boxes * area, qty_digits),
+            'boxes': boxes,
+            'pieces': boxes * pieces_per_box,
+        }
+    # Piece size only: no boxes to round to.
     if driver == 'qty':
-        if value < 0:
-            return None
-        boxes = _ceil_ratio(value, area) if value > 0 else 0
-    elif driver == 'boxes':
-        boxes = max(int(math.ceil(round(value, RATIO_DIGITS))), 0)
+        pieces = _ceil_qty_ratio(value, sqm_per_piece, qty_digits) if value > 0 else 0
     elif driver == 'pieces':
-        boxes = _ceil_ratio(value, pieces_per_box) if value > 0 else 0
+        pieces = _ceil(value)
+    elif driver == 'boxes':
+        return None
     else:
         raise ValueError(driver)
     return {
-        'qty': round(boxes * area, qty_digits),
-        'boxes': boxes,
-        'pieces': boxes * pieces_per_box,
+        'qty': round(pieces * sqm_per_piece, qty_digits),
+        'boxes': 0,
+        'pieces': pieces,
     }

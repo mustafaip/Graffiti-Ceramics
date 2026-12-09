@@ -2,6 +2,8 @@
 from odoo import models
 from odoo.exceptions import UserError
 
+from odoo.addons.oc_bridge_connector.models.connector_receivers import _oc_parse_date
+
 ORIGIN_PREFIX = 'Community: '
 
 
@@ -28,16 +30,17 @@ class OcConnectorReceiversPurchase(models.AbstractModel):
         # Resolve every product first: a PO line cannot exist without one, and
         # a missing product must fail the job cleanly (it retries once the
         # product has synced) rather than leave a half-built order.
-        Product = self.env['product.product'].sudo()
         Line = self.env['purchase.order.line']
-        uom_field = next((f for f in ('product_uom_id', 'product_uom') if f in Line._fields), None)
+        uom_field = next((f for f in ('product_uom_id', 'uom_id', 'product_uom') if f in Line._fields), None)
         line_vals = []
         for line in data.get('lines', []):
-            product = Product.browse()
-            if line.get('default_code'):
-                product = Product.search([('default_code', '=', line['default_code'])], limit=1)
-            elif line.get('product_name'):
-                product = Product.search([('display_name', '=', line['product_name'])], limit=1)
+            if line.get('display_type'):
+                line_vals.append({'display_type': line['display_type'],
+                                  'name': line.get('name') or ''})
+                continue
+            # Internal reference first, then the product name (a product
+            # without a reference whose code lookup failed used to block it).
+            product = self._oc_find_product(line)
             if not product:
                 raise UserError(
                     f"Product '{line.get('default_code') or line.get('product_name')}' does not "
@@ -48,10 +51,12 @@ class OcConnectorReceiversPurchase(models.AbstractModel):
                 'product_qty': line.get('product_qty') or 0.0,
                 'price_unit': line.get('price_unit') or 0.0,
             }
-            if uom_field and line.get('uom_name'):
-                uom = self.env['uom.uom'].sudo().search([('name', '=', line['uom_name'])], limit=1)
-                if uom:
-                    vals[uom_field] = uom.id
+            uom = self._oc_find_uom(line.get('uom_name'))
+            if uom_field and uom:
+                vals[uom_field] = uom.id
+            planned = _oc_parse_date(line.get('date_planned'))
+            if planned:
+                vals['date_planned'] = planned
             line_vals.append(vals)
 
         partner = self._oc_partner_from_match(data.get('partner_match', {}))
@@ -62,9 +67,10 @@ class OcConnectorReceiversPurchase(models.AbstractModel):
         }
         if data.get('notes') and 'notes' in self.env['purchase.order']._fields:
             vals['notes'] = data['notes']
-        currency = self.env['res.currency'].sudo().search([('name', '=', data.get('currency_name'))], limit=1)
-        if currency:
-            vals['currency_id'] = currency.id
+        vals.update(self._oc_order_header_vals('purchase.order', data))
+        date_order = _oc_parse_date(data.get('date_order'))
+        if date_order:
+            vals['date_order'] = date_order
 
         Order = self.env['purchase.order'].sudo().with_context(oc_connector_sync=True)
         if existing:

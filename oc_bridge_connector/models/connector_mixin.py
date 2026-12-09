@@ -148,7 +148,7 @@ class OcConnectorMixin(models.AbstractModel):
         return record
 
     @api.model
-    def _oc_preflight(self, model_name, domain, remote_id, data):
+    def _oc_preflight(self, model_name, domain, remote_id, data, fill_blanks=False):
         """Handles the two safe modes, at the very top of every receiver.
 
         * Preview (`_dry_run`): look up only. Reports "would create" /
@@ -157,6 +157,12 @@ class OcConnectorMixin(models.AbstractModel):
           here, link it and return WITHOUT touching it - this is the
           "if it is a duplicate, skip it" rule. If it does not exist, returns
           None and the receiver carries on and creates it normally.
+          With `fill_blanks` (master data: contacts, products) the receiver
+          carries on instead, and _oc_find_or_create(only_blanks=True) fills
+          in the fields that are EMPTY here (VAT, category...) without
+          overwriting anything that has a value. Otherwise a contact or
+          product that existed on both sides before the connector was set up
+          never received the data it was missing.
 
         Returns a result dict to hand straight back, or None to carry on.
         """
@@ -166,29 +172,62 @@ class OcConnectorMixin(models.AbstractModel):
         if data.get('_dry_run'):
             return {'local_id': record.id or False,
                     'outcome': 'would_match' if record else 'would_create'}
-        if record:
+        if record and not fill_blanks:
             self.env['oc.connector.mapping'].sudo().set_mapping(
                 model_name, record.id, remote_id, direction='pull')
             return {'local_id': record.id, 'outcome': 'existing'}
         return None
 
     @api.model
-    def _oc_find_or_create(self, model_name, domain, values, remote_id, with_outcome=False):
+    def _oc_write_tolerant(self, record, values, optional=()):
+        """record.write(values), except that the keys in `optional` (fields
+        that may legitimately be refused here, e.g. a barcode already used
+        by another product) are written one by one and dropped on failure
+        instead of failing the whole record."""
+        values = dict(values)
+        risky = {k: values.pop(k) for k in optional if k in values}
+        if values:
+            record.write(values)
+        for key, value in risky.items():
+            try:
+                with self.env.cr.savepoint():
+                    record.write({key: value})
+            except Exception as exc:  # noqa: BLE001
+                _logger.warning("OC Connector: %s,%s: field %s=%r not applied: %s",
+                                record._name, record.id, key, value, exc)
+
+    @staticmethod
+    def _oc_is_blank(value):
+        return value in (False, None, '', 0, 0.0) or (hasattr(value, 'ids') and not value)
+
+    @api.model
+    def _oc_find_or_create(self, model_name, domain, values, remote_id, with_outcome=False,
+                           only_blanks=False, optional=()):
         """Generic find-or-create used by the receiving handlers.
 
         1. Look up an existing mapping for this remote_id.
         2. Otherwise, look up by business-key `domain`.
         3. Otherwise create a new record.
-        Always (re)writes `values` so updates flow through too.
+        Always (re)writes `values` so updates flow through too; with
+        `only_blanks`, only the fields that are empty on the existing record.
+        `optional`: see _oc_write_tolerant.
         Returns the local id, or (id, 'created' | 'updated') if with_outcome.
         """
         Model = self.env[model_name].sudo()
         record = self._oc_existing_record(model_name, domain, remote_id)
         if record:
-            record.write(values)
-            outcome = 'updated'
+            if only_blanks:
+                # Booleans are never "blank" (False is a real answer).
+                values = {k: v for k, v in values.items()
+                          if k in record._fields and record._fields[k].type != 'boolean'
+                          and self._oc_is_blank(record[k])}
+            self._oc_write_tolerant(record, values, optional)
+            outcome = 'existing' if only_blanks else 'updated'
         else:
-            record = Model.create(values)
+            create_vals = {k: v for k, v in values.items() if k not in optional}
+            record = Model.create(create_vals)
+            self._oc_write_tolerant(
+                record, {k: v for k, v in values.items() if k in optional}, optional)
             outcome = 'created'
 
         self.env['oc.connector.mapping'].sudo().set_mapping(

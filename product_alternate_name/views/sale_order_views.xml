@@ -5,13 +5,16 @@
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
-            <!-- Alternate-name picker takes the place of the Product column -->
+            <!-- Alternate-name picker takes the place of the Product column.
+                 It must always offer the WHOLE catalogue (every product has a
+                 regular-name entry), never only the current product's names:
+                 otherwise a line can't be switched to another product. -->
             <xpath expr="//field[@name='order_line']//list//field[@name='product_template_id']" position="before">
                 <field name="alternate_name_id"
                        string="Product"
                        context="{'alt_name_only': True}"
                        options="{'no_create': True, 'no_open': True}"
-                       domain="[('product_tmpl_id', '=', product_template_id)] if product_template_id else [('product_tmpl_id.sale_ok', '=', True)]"/>
+                       domain="[('product_tmpl_id.sale_ok', '=', True), ('product_tmpl_id.company_id', 'in', [company_id, False])]"/>
             </xpath>
             <!-- Original product column stays available but hidden by default -->
             <xpath expr="//field[@name='order_line']//list//field[@name='product_template_id']" position="attributes">

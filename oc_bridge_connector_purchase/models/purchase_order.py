@@ -26,23 +26,28 @@ class PurchaseOrder(models.Model):
     def _oc_purchase_payload(self, rec):
         line_model = self.env['purchase.order.line']
         # Odoo renamed this field between versions; use whichever exists.
-        uom_field = next((f for f in ('product_uom_id', 'product_uom') if f in line_model._fields), None)
+        uom_field = next((f for f in ('product_uom_id', 'uom_id', 'product_uom') if f in line_model._fields), None)
         lines = []
-        for line in rec.order_line:
+        for line in rec.order_line.sorted('sequence'):
             if line.display_type:
+                lines.append({'display_type': line.display_type, 'name': line.name})
                 continue
             lines.append({
                 'default_code': line.product_id.default_code,
-                'product_name': line.product_id.display_name,
+                'product_name': line.product_id.name,
                 'name': line.name,
                 'product_qty': line.product_qty,
                 'price_unit': line.price_unit,
                 'uom_name': line[uom_field].name if uom_field and line[uom_field] else False,
+                'date_planned': line.date_planned and line.date_planned.isoformat(),
             })
         return {
             'source_reference': rec.name,  # e.g. "P00005" from Community
+            'date_order': rec.date_order and rec.date_order.isoformat(),
+            'payment_term_name': rec.payment_term_id.name or False,
+            'user_login': rec.user_id.login or False,
             'partner_match': {
-                'vat': rec.partner_id.vat,
+                'vat': rec.partner_id.vat or rec.partner_id.commercial_partner_id.vat,
                 'email': rec.partner_id.email,
                 'name': rec.partner_id.name,
             },
