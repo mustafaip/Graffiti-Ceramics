@@ -56,61 +56,97 @@ class OcConnectorReceivers(models.AbstractModel):
         return 0
 
     # ---- shared: find a partner -------------------------------------------
-    def _oc_find_partner(self, match):
+    def _oc_find_partner(self, match, parent=None):
         """The local partner for a remote one, or an empty recordset.
 
-        VAT first (compared without spaces / dashes / country prefix, since
-        base_vat reformats it), then email, then exact name. Email and name
-        only match a partner whose VAT is empty or the same, so two companies
-        that share a name are never merged, while a partner created earlier
-        WITHOUT a VAT (e.g. from an order) is found and completed."""
+        0. The link stored by an earlier sync (`remote_id`), when known.
+        1. A contact PERSON (`parent` given): only among that company's
+           contacts, by email then name. Never by VAT: Odoo copies the
+           company's VAT onto all its contacts, so VAT matching would land
+           on the company itself.
+        2. A company / standalone contact: VAT first (compared without spaces,
+           dashes or country prefix), then email, then exact name. Email and
+           name only match a partner whose VAT is empty or the same, so two
+           companies sharing a name are never merged, while a partner created
+           earlier WITHOUT a VAT (e.g. from an order) is found and completed.
+        """
         match = match or {}
         Partner = self.env['res.partner'].sudo().with_context(active_test=False)
+        if match.get('remote_id'):
+            local_id = self.env['oc.connector.mapping'].sudo().get_local_id(
+                'res.partner', match['remote_id'])
+            linked = Partner.browse(local_id).exists() if local_id else Partner.browse()
+            if linked:
+                return linked
+        email = (match.get('email') or '').strip()
+        name = (match.get('name') or '').strip()
+
+        if parent:
+            scope = [('parent_id', '=', parent.id)]
+            if email:
+                found = Partner.search(scope + [('email', '=ilike', email)], order='id', limit=1)
+                if found:
+                    return found
+            if name:
+                found = Partner.search(scope + [('name', '=ilike', name)], order='id')
+                found = found.filtered(lambda p: not p.email or not email
+                                       or p.email.strip().lower() == email.lower())
+                return found[:1]
+            return Partner.browse()
+
         vat = _oc_norm_vat(match.get('vat'))
         if vat:
-            candidates = Partner.search([('vat', 'ilike', vat[-6:])], order='id')
+            candidates = Partner.search(
+                [('vat', 'ilike', vat[-6:]), ('parent_id', '=', False)], order='id')
             found = candidates.filtered(lambda p: _oc_norm_vat(p.vat) == vat)
             if found:
-                # Prefer the company (commercial entity) over its contacts.
                 return found.filtered('is_company')[:1] or found[:1]
 
         def vat_ok(p):
             return not p.vat or not vat or _oc_norm_vat(p.vat) == vat
 
-        if match.get('email'):
-            found = Partner.search([('email', '=ilike', match['email'].strip())], order='id')
-            found = found.filtered(vat_ok)
+        def top_level_first(partners):
+            return partners.sorted(lambda p: (bool(p.parent_id), p.id))
+
+        if email:
+            found = Partner.search([('email', '=ilike', email)], order='id').filtered(vat_ok)
             if found:
-                return found[:1]
-        if match.get('name'):
-            found = Partner.search([('name', '=ilike', match['name'].strip())], order='id')
+                return top_level_first(found)[:1]
+        if name:
+            found = Partner.search([('name', '=ilike', name)], order='id')
             found = found.filtered(lambda p: vat_ok(p) and (
-                not p.email or not match.get('email')
-                or p.email.strip().lower() == match['email'].strip().lower()))
+                not p.email or not email or p.email.strip().lower() == email.lower()))
             if found:
-                return found[:1]
+                return top_level_first(found)[:1]
         return Partner.browse()
 
     def _oc_partner_from_match(self, match):
         """Partner for an incoming order, matched exactly like the contact sync
         matches, so the two can never disagree. If none exists yet, a minimal
-        one is created CARRYING the same VAT / email, so the real contact that
-        arrives later finds and completes it instead of creating a duplicate
-        next to it."""
+        one is created CARRYING the same VAT / email (or under its company),
+        so the real contact that arrives later finds and completes it instead
+        of creating a duplicate next to it."""
         match = match or {}
-        partner = self._oc_find_partner(match)
+        Create = self.env['res.partner'].sudo().with_context(
+            oc_connector_sync=True, no_vat_validation=True)
+        parent = None
+        if match.get('parent_match'):
+            parent = self._oc_partner_from_match(match['parent_match'])
+            match = dict(match, vat=False)  # the company's VAT, not this person's
+        partner = self._oc_find_partner(match, parent=parent)
         if partner:
-            if match.get('vat') and not partner.vat:
+            if not parent and match.get('vat') and not partner.vat:
                 partner.with_context(oc_connector_sync=True, no_vat_validation=True).write(
                     {'vat': match['vat']})
             return partner
         vals = {'name': match.get('name') or 'Unknown (from remote)'}
         if match.get('email'):
             vals['email'] = match['email']
-        if match.get('vat'):
+        if parent:
+            vals['parent_id'] = parent.id
+        elif match.get('vat'):
             vals['vat'] = match['vat']
-        return self.env['res.partner'].sudo().with_context(
-            oc_connector_sync=True, no_vat_validation=True).create(vals)
+        return Create.create(vals)
 
     # ---- res.partner (two-way: Enterprise <-> Community) ------------------
     def _oc_receive_res_partner(self, operation, data, remote_id):
@@ -123,11 +159,16 @@ class OcConnectorReceivers(models.AbstractModel):
         # on a contact with no VAT/email, which business-key matching would
         # turn into a duplicate. Only used when no mapping exists yet
         # (_oc_find_or_create checks mappings first) and the record still exists.
+        # A contact person is matched inside its company (see _oc_find_partner).
+        parent = self._oc_find_partner(data['parent_match']) if data.get('parent_match') else None
         hinted_id = data.get('_remote_id')
         if hinted_id and self.env['res.partner'].sudo().browse(hinted_id).exists():
             domain = [('id', '=', hinted_id)]
         else:
-            found = self._oc_find_partner(data.get('_match_key') or data)
+            match = dict(data.get('_match_key') or data)
+            if data.get('parent_match'):
+                match.pop('vat', None)  # the company's VAT, not this person's
+            found = self._oc_find_partner(match, parent=parent)
             domain = [('id', '=', found.id)] if found else []
 
         early = self._oc_preflight('res.partner', domain, remote_id, data, fill_blanks=True)
@@ -161,14 +202,14 @@ class OcConnectorReceivers(models.AbstractModel):
         for key in ('website', 'function', 'mobile', 'company_registry'):
             if key in data and key in Partner._fields:
                 vals[key] = data[key]
-        if data.get('parent_match'):
-            parent = self._oc_find_partner(data['parent_match'])
-            if parent:
-                vals['parent_id'] = parent.id
+        if parent:
+            vals['parent_id'] = parent.id
         if data.get('lang') and self.env['res.lang']._lang_get(data['lang']):
             vals['lang'] = data['lang']
-        if not vals['vat']:
-            vals.pop('vat')  # never wipe a VAT that is known here
+        if not vals['vat'] or parent:
+            # Never wipe a VAT known here; a contact person's VAT is its
+            # company's and is kept in step by Odoo itself.
+            vals.pop('vat')
 
         # no_vat_validation: the VAT was accepted on the other side; refusing
         # it here (format rules differ per country / module) used to fail the
@@ -284,26 +325,51 @@ class OcConnectorReceivers(models.AbstractModel):
             seen |= alt
         (existing - seen).filtered('active').write({'active': False})
 
+    def _oc_find_template(self, default_code, name):
+        """Internal reference first. If no product has it, the same exact
+        name, but only a product WITHOUT a reference: the same product
+        coded on one side only (it receives the code) must not be duplicated,
+        while two different coded products sharing a name stay apart."""
+        Template = self.env['product.template'].sudo().with_context(active_test=False)
+        if default_code:
+            found = Template.search([('default_code', '=', default_code)], limit=1)
+            if found:
+                return found
+        if not name:
+            return Template.browse()
+        domain = [('name', '=', name)]
+        if default_code:
+            domain.append(('default_code', '=', False))
+        return Template.search(domain, order='active desc, id', limit=1)
+
     def _oc_find_product(self, line):
-        """product.product for an incoming order line: internal reference
-        first, then the exact product name (products without a reference
-        used to break the whole order)."""
+        """product.product for an incoming order line: the variant's internal
+        reference first, then the same rules as the product sync (exact name,
+        only among products without a reference when a code was sent), so an
+        order line always lands on the product the product sync linked."""
         Product = self.env['product.product'].sudo()
-        product = Product.browse()
+        if line.get('product_tmpl_remote_id'):
+            # The product sync already linked it: use that link.
+            local_id = self.env['oc.connector.mapping'].sudo().get_local_id(
+                'product.template', line['product_tmpl_remote_id'])
+            template = self.env['product.template'].sudo().browse(local_id).exists() \
+                if local_id else None
+            if template and len(template.product_variant_ids) == 1:
+                return template.product_variant_id
         if line.get('default_code'):
             product = Product.search([('default_code', '=', line['default_code'])], limit=1)
-        if not product and line.get('product_name'):
-            product = Product.search([('display_name', '=', line['product_name'])], limit=1) \
-                or Product.search([('name', '=', line['product_name'])], limit=1)
-        return product
+            if product:
+                return product
+        template = self._oc_find_template(line.get('default_code'), line.get('product_name'))
+        return template.product_variant_id if template else Product.browse()
 
     # ---- product.template (two-way: Enterprise <-> Community) -------------
     def _oc_receive_product_template(self, operation, data, remote_id):
         if operation == 'unlink':
             return self._oc_unlink_by_remote('product.template', remote_id)
 
-        domain = [('default_code', '=', data.get('default_code'))] if data.get('default_code') \
-            else [('name', '=', data.get('name'))]
+        found = self._oc_find_template(data.get('default_code'), data.get('name'))
+        domain = [('id', '=', found.id)] if found else []
         early = self._oc_preflight('product.template', domain, remote_id, data, fill_blanks=True)
         if early:
             return early

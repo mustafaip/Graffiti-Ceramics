@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 from odoo import models, api
 
+# Line fields whose change must reach the other side.
+OC_SALE_LINE_SYNC_FIELDS = {
+    'product_id', 'product_uom_qty', 'product_uom_id', 'price_unit', 'discount',
+    'name', 'display_type', 'sequence', 'alternate_name_id', 'piece_qty', 'box_qty',
+}
+
 
 class SaleOrder(models.Model):
     _name = 'sale.order'
@@ -21,7 +27,21 @@ class SaleOrder(models.Model):
     def _oc_maybe_push(self, operation):
         if self._oc_role() != 'community':
             return  # Community is the source of quotations/orders
-        self._oc_push(operation, 'sale.order', self._oc_order_payload)
+        # A quotation with no product yet (e.g. just saved to open the
+        # Catalog) is not sent: it would arrive as an empty order. It goes
+        # out as soon as its first product line exists.
+        orders = self.filtered(lambda o: o.order_line.filtered(lambda l: not l.display_type))
+        orders._oc_push(operation, 'sale.order', self._oc_order_payload)
+
+    def _oc_sync_dependencies(self):
+        """Records the other side must know before this order (see queue)."""
+        self.ensure_one()
+        partner = self.partner_id
+        lines = self.order_line.filtered(lambda l: not l.display_type and l.product_id)
+        return [
+            ('res.partner', partner.commercial_partner_id | partner, '_oc_partner_payload'),
+            ('product.template', lines.product_id.product_tmpl_id, '_oc_product_payload'),
+        ]
 
     def _oc_order_payload(self, rec):
         lines = []
@@ -34,6 +54,7 @@ class SaleOrder(models.Model):
             lines.append({
                 'default_code': line.product_id.default_code,
                 'product_name': line.product_id.name,
+                'product_tmpl_remote_id': line.product_id.product_tmpl_id.id,
                 'name': line.name,
                 'product_uom_qty': line.product_uom_qty,
                 'uom_name': line.product_uom_id.name,
@@ -41,15 +62,9 @@ class SaleOrder(models.Model):
                 'discount': line.discount,
                 'alternate_name': alt.name if alt and not alt.is_primary else False,
             })
-        commercial = rec.partner_id.commercial_partner_id
         return {
             'source_reference': rec.name,  # e.g. "S00001" from Community
-            'partner_match': {
-                # The VAT lives on the company, not on its contact persons.
-                'vat': rec.partner_id.vat or commercial.vat,
-                'email': rec.partner_id.email,
-                'name': rec.partner_id.name,
-            },
+            'partner_match': self._oc_partner_match(rec.partner_id),
             'date_order': rec.date_order and rec.date_order.isoformat(),
             'validity_date': rec.validity_date and rec.validity_date.isoformat(),
             'commitment_date': rec.commitment_date and rec.commitment_date.isoformat(),
@@ -62,3 +77,32 @@ class SaleOrder(models.Model):
             'lines': lines,
             '_match_key': {'source_reference': rec.name},
         }
+
+
+class SaleOrderLine(models.Model):
+    """Lines added or changed WITHOUT saving the order form (the Catalog,
+    imports, scripts) never touched sale.order.write, so the other side
+    never heard about them. Push the order on every line change."""
+    _inherit = 'sale.order.line'
+
+    def _oc_push_orders(self, orders):
+        if not self.env.context.get('oc_connector_sync'):
+            orders.exists()._oc_maybe_push('write')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        lines = super().create(vals_list)
+        self._oc_push_orders(lines.order_id)
+        return lines
+
+    def write(self, vals):
+        res = super().write(vals)
+        if OC_SALE_LINE_SYNC_FIELDS & set(vals):
+            self._oc_push_orders(self.order_id)
+        return res
+
+    def unlink(self):
+        orders = self.order_id
+        res = super().unlink()
+        self._oc_push_orders(orders)
+        return res

@@ -66,4 +66,13 @@ class OcConnectorMapping(models.Model):
             ('remote_res_id', '=', remote_id),
             ('direction', '=', 'pull'),
         ], limit=1)
+        if not rec:
+            # Two-way models (products, contacts): a record that originated
+            # HERE and was pushed only has a 'push' mapping. It is the same
+            # pair of records, so use it rather than re-matching by name.
+            rec = self.search([
+                ('local_model', '=', model),
+                ('remote_res_id', '=', remote_id),
+                ('direction', '=', 'push'),
+            ], limit=1)
         return rec.local_res_id if rec else False

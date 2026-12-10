@@ -20,6 +20,7 @@ OUTCOME_LABELS = {
     'created': 'Created on remote',
     'updated': 'Updated on remote',
     'existing': 'Already existed - linked, NOT changed',
+    'unchanged': 'Already confirmed on remote - no line changes to apply',
     'would_create': 'PREVIEW: would create',
     'would_match': 'PREVIEW: already exists (would link, not change)',
 }
@@ -84,10 +85,40 @@ class OcConnectorQueue(models.Model):
             payload['_dry_run'] = True
         return json.dumps(payload)
 
+    def _oc_send_dependencies(self, job):
+        """Before an order goes out, send its customer and products if the
+        other side has never received them. Otherwise an order made with a
+        brand-new product arrived with no lines: its update was refused
+        ("product does not exist") until the retries ran out."""
+        if job.dry_run or job.payload:
+            return
+        rec = self.env[job.model].sudo().browse(job.res_id)
+        if not rec.exists() or not hasattr(rec, '_oc_sync_dependencies'):
+            return
+        Mapping = self.env['oc.connector.mapping'].sudo()
+        for model_name, records, builder in rec._oc_sync_dependencies():
+            for dep in records:
+                if Mapping.get_remote_id(model_name, dep.id):
+                    continue  # already known on the other side
+                dep_job = self.search([
+                    ('model', '=', model_name), ('res_id', '=', dep.id),
+                    ('operation', '!=', 'unlink'), ('dry_run', '=', False),
+                    ('state', 'in', ['pending', 'failed']),
+                ], limit=1) or self.create({
+                    'model': model_name, 'res_id': dep.id, 'operation': 'create',
+                    'payload_builder': builder, 'state': 'pending',
+                    'link_only': job.link_only,
+                })
+                if not self._retry_one(dep_job):
+                    raise UserError(
+                        f"{dep.display_name} ({model_name}) could not be sent first: "
+                        f"{dep_job.last_error}")
+
     def _retry_one(self, job):
         """Shared by the cron and the manual button. Returns True on success."""
         Mixin = self.env['oc.connector.mixin']
         try:
+            self._oc_send_dependencies(job)
             payload = self._oc_job_payload(job)
             if payload is None:
                 job.write({'state': 'done', 'last_error': 'Record no longer exists - nothing to send.'})

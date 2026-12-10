@@ -75,6 +75,21 @@ class OcConnectorMixin(models.AbstractModel):
         return result
 
     @api.model
+    def _oc_partner_match(self, partner):
+        """How an order names its customer / vendor: the sync link (our id,
+        which the other side has stored), plus VAT / email / name, plus the
+        company for a contact person, as fallbacks."""
+        match = {
+            'remote_id': partner.id,
+            'vat': partner.commercial_partner_id.vat,
+            'email': partner.email,
+            'name': partner.name,
+        }
+        if partner.parent_id:
+            match['parent_match'] = self._oc_partner_match(partner.parent_id)
+        return match
+
+    @api.model
     def _oc_build_payload(self, rec, builder_name):
         """Builds the JSON payload for `rec` at SEND time (so the remote always
         gets the latest values, and several quick edits collapse into one push)."""
