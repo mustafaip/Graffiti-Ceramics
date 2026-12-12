@@ -80,3 +80,43 @@ def normalize(driver, value, sqm_per_piece, pieces_per_box, qty_digits=2):
         'boxes': 0,
         'pieces': pieces,
     }
+
+
+def compute(driver, value, sqm_per_piece, pieces_per_box, sell_by='sqm',
+            full_boxes=True, qty_digits=2, pieces_hint=None):
+    """Like `normalize`, for a line sold by 'sqm', 'pcs' or 'box'.
+
+    'qty' is the area (product unit), 'sell_qty' the same amount in the unit
+    the line is sold by. full_boxes=False keeps exactly what was typed (loose
+    or cut pieces, e.g. skirting). `pieces_hint`: the pieces already on the
+    line, kept when they still match the (rounded) quantity.
+    """
+    if not can_convert(sqm_per_piece, pieces_per_box):
+        return None
+    value = value or 0.0
+    if value < 0:
+        return None
+    if driver == 'qty' and sell_by != 'sqm':
+        driver = {'pcs': 'pieces', 'box': 'boxes'}[sell_by]
+    if full_boxes:
+        res = normalize(driver, value, sqm_per_piece, pieces_per_box, qty_digits)
+        if not res:
+            return None
+    else:
+        if driver == 'qty':
+            pieces = value / sqm_per_piece
+            if pieces_hint and round(pieces_hint * sqm_per_piece, qty_digits) == round(value, qty_digits):
+                pieces = pieces_hint
+        elif driver == 'boxes':
+            if not pieces_per_box:
+                return None
+            pieces = value * pieces_per_box
+        else:
+            pieces = value
+        res = {
+            'qty': round(value if driver == 'qty' else pieces * sqm_per_piece, qty_digits),
+            'pieces': round(pieces, 2),
+            'boxes': round(pieces / pieces_per_box, 2) if pieces_per_box else 0,
+        }
+    res['sell_qty'] = {'sqm': res['qty'], 'pcs': res['pieces'], 'box': res['boxes']}[sell_by]
+    return res

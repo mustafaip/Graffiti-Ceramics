@@ -52,7 +52,7 @@ class PurchaseOrder(models.Model):
                 'name': line.name,
                 'product_qty': line.product_qty,
                 'price_unit': line.price_unit,
-                'uom_name': line[uom_field].name if uom_field and line[uom_field] else False,
+                **(self._oc_line_uom_payload(line[uom_field]) if uom_field else {}),
                 'date_planned': line.date_planned and line.date_planned.isoformat(),
             })
         return {

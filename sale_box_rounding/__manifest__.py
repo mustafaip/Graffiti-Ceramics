@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Sale Box Rounding (SQM / Pieces / Boxes)',
-    'version': '20.0.1.1.0',
+    'version': '20.0.1.2.0',
     'category': 'Sales',
-    'summary': 'Sell in SQM, round the quantity up to whole boxes, show Pieces and Boxes columns.',
+    'summary': 'Sell by SQM, Pcs or Box; round up to whole boxes or allow loose pieces.',
     'description': """
 Sale Box Rounding
 =================
@@ -12,7 +12,7 @@ Products carry two conversion factors:
 * **SQM per Piece**   - area of one piece (e.g. 0.72)
 * **Pieces per Box**  - number of pieces in one box (e.g. 2)
 
-The sales unit of measure stays SQM. On every Quotation / Sales Order line
+By default lines are sold in SQM. On every Quotation / Sales Order line
 the quantity is rounded UP to a whole number of boxes, and two extra columns
 (Pieces, Boxes) are shown:
 
@@ -27,8 +27,16 @@ Typing Pcs or Boxes instead of SQM works too; the other two columns follow:
 * SQM per Piece only (no box size): rounds up to whole pieces, no boxes.
 * Sold in Units with Pieces per Box: 1 piece = 1 unit, whole boxes.
 
-Products without a piece size, and lines not in the product's own unit of
-measure, are left completely untouched.
+**Sell by** (SQM / Pcs / Box, default on the product, editable per line): the
+quantity, unit price and total follow it, on the invoice too. Deliveries and
+stock stay in the product's own unit. Behind it are real "Pcs" / "Box" units of
+measure, one per piece / box size, created automatically.
+
+**Full Boxes Only** (product, default on): switch it off for products sold loose
+or cut (skirting): 3 or 0.5 pieces are then kept exactly as typed.
+
+Products without a piece size, and lines in any other unit of measure, are
+left completely untouched.
 """,
     'author': 'amp Data Solutions',
     'license': 'LGPL-3',

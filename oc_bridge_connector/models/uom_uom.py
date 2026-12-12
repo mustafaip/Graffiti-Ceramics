@@ -21,6 +21,9 @@ class UomUom(models.Model):
     def _oc_maybe_push(self, operation):
         if self._oc_role() != 'enterprise':
             return
+        if 'box_kind' in self._fields:
+            # Pcs / Box units belong to a product size: each side makes its own.
+            self = self.filtered(lambda u: not u.box_kind)
         self._oc_push(operation, 'uom.uom', self._oc_uom_payload)
 
     def _oc_uom_payload(self, rec):

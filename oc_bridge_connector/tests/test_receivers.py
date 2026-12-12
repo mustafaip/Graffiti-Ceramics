@@ -120,3 +120,39 @@ class TestReceivers(TransactionCase):
         lines = order.order_line.sorted('sequence')
         self.assertEqual(lines[0].display_type, 'line_section')
         self.assertEqual(lines[1].product_id, product)
+
+    def test_pcs_and_box_lines(self):
+        """"Pcs" has another size per product: matched by size, kept exactly."""
+        if 'box_kind' not in self.env['uom.uom']._fields:
+            self.skipTest('sale_box_rounding not installed')
+        sqm = self.env.ref('uom.product_uom_square_meter')
+        big, small = self.env['product.product'].create([
+            {'name': 'Big Tile', 'uom_id': sqm.id, 'sqm_per_piece': 0.72, 'pieces_per_box': 2},
+            # Full boxes here, sold loose by Community: 3 pieces must stay 3.
+            {'name': 'Skirting', 'uom_id': sqm.id, 'sqm_per_piece': 0.06, 'pieces_per_box': 10}])
+        order = self.env['sale.order'].browse(self.R._oc_receive_sale_order('write', {
+            'source_reference': 'S-T-PCS', 'partner_match': {'name': 'Walk-in'},
+            'lines': [
+                {'product_name': 'Big Tile', 'product_uom_qty': 4, 'price_unit': 20, 'uom_name': 'Pcs',
+                 'uom_kind': 'pcs', 'uom_factor': 0.72, 'piece_qty': 4, 'box_qty': 2},
+                {'product_name': 'Skirting', 'product_uom_qty': 3, 'price_unit': 15, 'uom_name': 'Pcs',
+                 'uom_kind': 'pcs', 'uom_factor': 0.06, 'piece_qty': 3, 'box_qty': 0.3},
+                {'product_name': 'Big Tile', 'product_uom_qty': 2, 'price_unit': 40, 'uom_name': 'Box',
+                 'uom_kind': 'box', 'uom_factor': 1.44, 'piece_qty': 4, 'box_qty': 2},
+            ]}, 9210)['local_id'])
+        lines = order.order_line.sorted('sequence')
+        self.assertEqual(lines.mapped('sell_by'), ['pcs', 'pcs', 'box'])
+        self.assertEqual(lines.mapped('product_uom_qty'), [4, 3, 2])
+        self.assertEqual(lines.mapped('piece_qty'), [4, 3, 4])
+        self.assertEqual([round(q, 2) for q in lines.mapped('box_area_qty')], [2.88, 0.18, 2.88])
+        self.assertEqual(lines.mapped('price_subtotal'), [80, 45, 80])
+
+    def test_product_pcs_unit_never_matched_by_name(self):
+        if 'box_kind' not in self.env['uom.uom']._fields:
+            self.skipTest('sale_box_rounding not installed')
+        sqm = self.env.ref('uom.product_uom_square_meter')
+        unit = self.env['uom.uom']._box_get('pcs', sqm, 0.4321)
+        self.assertNotEqual(self.R._oc_find_uom('Pcs'), unit)
+        res = self.R._oc_receive_uom_uom('write', {'name': 'Pcs', 'relative_factor': 1.0}, 9300)
+        self.assertNotEqual(res['local_id'], unit.id)
+        self.assertEqual(round(unit.relative_factor, 4), 0.4321)

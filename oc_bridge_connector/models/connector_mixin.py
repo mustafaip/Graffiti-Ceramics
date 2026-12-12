@@ -90,6 +90,15 @@ class OcConnectorMixin(models.AbstractModel):
         return match
 
     @api.model
+    def _oc_line_uom_payload(self, uom):
+        """An order line's unit. The Pcs / Box units of sale_box_rounding
+        differ per product, so their kind and size travel too."""
+        payload = {'uom_name': uom.name}
+        if 'box_kind' in uom._fields and uom.box_kind:
+            payload.update(uom_kind=uom.box_kind, uom_factor=uom.relative_factor)
+        return payload
+
+    @api.model
     def _oc_build_payload(self, rec, builder_name):
         """Builds the JSON payload for `rec` at SEND time (so the remote always
         gets the latest values, and several quick edits collapse into one push)."""

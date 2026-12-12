@@ -14,6 +14,7 @@ OC_PRODUCT_SIMPLE_FIELDS = (
     'description', 'description_sale', 'description_purchase',
     'weight', 'volume', 'is_storable', 'invoice_policy', 'purchase_method',
     'tracking', 'sale_delay', 'hs_code', 'sqm_per_piece', 'pieces_per_box',
+    'sell_by', 'full_boxes_only',
 )
 
 
@@ -226,6 +227,8 @@ class OcConnectorReceivers(models.AbstractModel):
             return self._oc_unlink_by_remote('uom.uom', remote_id)
 
         domain = [('name', '=', data.get('name'))]
+        if 'box_kind' in self.env['uom.uom']._fields:
+            domain.append(('box_kind', '=', False))  # never a product's own Pcs / Box
         early = self._oc_preflight('uom.uom', domain, remote_id, data)
         if early:
             return early
@@ -254,8 +257,22 @@ class OcConnectorReceivers(models.AbstractModel):
     def _oc_find_uom(self, name):
         if not name:
             return self.env['uom.uom']
-        return self.env['uom.uom'].sudo().with_context(active_test=False).search(
-            [('name', '=ilike', name)], limit=1)
+        domain = [('name', '=ilike', name)]
+        if 'box_kind' in self.env['uom.uom']._fields:
+            domain.append(('box_kind', '=', False))
+        return self.env['uom.uom'].sudo().with_context(active_test=False).search(domain, limit=1)
+
+    def _oc_find_line_uom(self, line, product):
+        """Unit of an incoming order line. "Pcs" / "Box" have another size for
+        every product, so they are found by size, never by name."""
+        kind, factor = line.get('uom_kind'), line.get('uom_factor')
+        if not kind or not factor:
+            return self._oc_find_uom(line.get('uom_name'))
+        if 'box_kind' not in self.env['uom.uom']._fields:
+            raise UserError(
+                f"'{product.display_name}' is sold by {line.get('uom_name')}: install / upgrade "
+                f"'Sale Box Rounding' here first. It will be retried.")
+        return self.env['uom.uom']._box_get(kind, product.uom_id, factor)
 
     def _oc_find_or_create_category(self, complete_name):
         """'All / Tiles / Porcelain' -> that category, creating missing levels."""
@@ -525,9 +542,13 @@ class OcConnectorReceivers(models.AbstractModel):
                 'price_unit': line.get('price_unit') or 0.0,
                 'discount': line.get('discount') or 0.0,
             }
-            uom = self._oc_find_uom(line.get('uom_name'))
+            uom = self._oc_find_line_uom(line, product)
             if uom and 'product_uom_id' in SaleLine._fields:
                 lv['product_uom_id'] = uom.id
+            if 'piece_qty' in line and 'piece_qty' in SaleLine._fields \
+                    and SaleLine._box_is_active(product, uom):
+                # Already rounded by Community's rules: keep it exactly.
+                lv.update(piece_qty=line['piece_qty'], box_qty=line.get('box_qty') or 0)
             if line.get('alternate_name') and 'alternate_name_id' in SaleLine._fields:
                 alt = self.env['product.alternate.name'].sudo().search([
                     ('product_tmpl_id', '=', product.product_tmpl_id.id),
@@ -582,7 +603,8 @@ class OcConnectorReceivers(models.AbstractModel):
 
         Line = self.env['sale.order.line'].sudo().with_context(oc_connector_sync=True)
         for lv in line_vals:
-            Line.create(dict(lv, order_id=order.id))
+            Line.with_context(skip_box_rounding='piece_qty' in lv).create(
+                dict(lv, order_id=order.id))
 
         # Auto-confirm, only if the toggle is on AND Community's order is itself
         # confirmed. NEVER during the initial sync (link-only): replaying old

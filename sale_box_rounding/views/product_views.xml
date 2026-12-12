@@ -16,6 +16,10 @@
                        invisible="not is_product_variant and product_variant_count > 1"/>
                 <field name="sqm_per_box"
                        invisible="not is_product_variant and product_variant_count > 1"/>
+                <field name="sell_by"
+                       invisible="not is_product_variant and product_variant_count > 1"/>
+                <field name="full_boxes_only"
+                       invisible="not is_product_variant and product_variant_count > 1"/>
             </xpath>
         </field>
     </record>

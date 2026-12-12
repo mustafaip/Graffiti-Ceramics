@@ -5,6 +5,7 @@ from odoo import models, api
 OC_SALE_LINE_SYNC_FIELDS = {
     'product_id', 'product_uom_qty', 'product_uom_id', 'price_unit', 'discount',
     'name', 'display_type', 'sequence', 'alternate_name_id', 'piece_qty', 'box_qty',
+    'sell_by',
 }
 
 
@@ -51,17 +52,20 @@ class SaleOrder(models.Model):
                 lines.append({'display_type': line.display_type, 'name': line.name})
                 continue
             alt = line.alternate_name_id if 'alternate_name_id' in line._fields else False
-            lines.append({
+            line_data = {
                 'default_code': line.product_id.default_code,
                 'product_name': line.product_id.name,
                 'product_tmpl_remote_id': line.product_id.product_tmpl_id.id,
                 'name': line.name,
                 'product_uom_qty': line.product_uom_qty,
-                'uom_name': line.product_uom_id.name,
                 'price_unit': line.price_unit,
                 'discount': line.discount,
                 'alternate_name': alt.name if alt and not alt.is_primary else False,
-            })
+                **self._oc_line_uom_payload(line.product_uom_id),
+            }
+            if 'piece_qty' in line._fields and line.box_conversion_active:
+                line_data.update(piece_qty=line.piece_qty, box_qty=line.box_qty)
+            lines.append(line_data)
         return {
             'source_reference': rec.name,  # e.g. "S00001" from Community
             'partner_match': self._oc_partner_match(rec.partner_id),

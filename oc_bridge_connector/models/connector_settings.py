@@ -118,7 +118,8 @@ class OcConnectorSettings(models.Model):
         steps = []  # (label, recordset) in the order they must be sent
         if self.role == 'enterprise':
             steps = [
-                ('UoM', env['uom.uom'].sudo().search([])),
+                ('UoM', env['uom.uom'].sudo().search(
+                    [('box_kind', '=', False)] if 'box_kind' in env['uom.uom']._fields else [])),
                 ('Products', products),
                 ('Pricelists', env['product.pricelist'].sudo().search([])),
                 ('Contacts', partners),

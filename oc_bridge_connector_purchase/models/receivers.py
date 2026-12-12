@@ -51,7 +51,7 @@ class OcConnectorReceiversPurchase(models.AbstractModel):
                 'product_qty': line.get('product_qty') or 0.0,
                 'price_unit': line.get('price_unit') or 0.0,
             }
-            uom = self._oc_find_uom(line.get('uom_name'))
+            uom = self._oc_find_line_uom(line, product)
             if uom_field and uom:
                 vals[uom_field] = uom.id
             planned = _oc_parse_date(line.get('date_planned'))

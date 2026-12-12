@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Community-Enterprise Bridge Connector - Purchase Orders',
-    'version': '20.0.1.2.0',
+    'version': '20.0.1.3.0',
     'category': 'Purchase/Connector',
     'summary': 'Adds Purchase Orders (Community -> Enterprise) to the Bridge Connector.',
     'description': """
