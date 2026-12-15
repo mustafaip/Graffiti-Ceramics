@@ -1,6 +1,6 @@
 {
     "name": "Product Alternate Names",
-    "version": "20.0.1.0.6",
+    "version": "20.0.1.0.7",
     "category": "Sales/Sales",
     "summary": "Sell a product under alternate names while keeping the original product",
     "description": """
@@ -20,6 +20,11 @@ product search by any of their alternate names.
         "views/sale_order_views.xml",
         "views/account_move_views.xml",
     ],
+    "assets": {
+        "web.assets_backend": [
+            "product_alternate_name/static/src/js/alternate_name_product_field.js",
+        ],
+    },
     "post_init_hook": "_post_init_hook",
     "installable": True,
     "application": False,
