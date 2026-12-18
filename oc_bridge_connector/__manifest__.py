@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Community-Enterprise Bridge Connector',
-    'version': '20.0.1.7.0',
+    'version': '20.0.1.8.0',
     'category': 'Sales/Connector',
     'summary': 'Syncs Contacts and Products in both directions, UoM/Pricelists from Enterprise to '
                'Community, and Quotations/Sales Orders (and, with the purchase add-on, Purchase '

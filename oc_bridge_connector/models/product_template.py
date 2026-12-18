@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from odoo import models, api
 
-from .connector_receivers import OC_PRODUCT_SIMPLE_FIELDS
+from .connector_receivers import OC_PRODUCT_NAMED_FIELDS, OC_PRODUCT_SIMPLE_FIELDS
 
 # Fields that _oc_product_payload() sends. A write touching none of these does
 # not need a push (products are now synced both ways).
@@ -9,7 +9,7 @@ OC_PRODUCT_SYNC_FIELDS = {
     'name', 'default_code', 'barcode', 'type', 'list_price', 'standard_price',
     'uom_id', 'sale_ok', 'purchase_ok', 'active', 'categ_id', 'taxes_id',
     'supplier_taxes_id', 'alternate_name_ids',
-} | set(OC_PRODUCT_SIMPLE_FIELDS)
+} | set(OC_PRODUCT_SIMPLE_FIELDS) | set(OC_PRODUCT_NAMED_FIELDS)
 
 
 class ProductTemplate(models.Model):
@@ -63,6 +63,9 @@ class ProductTemplate(models.Model):
         for key in OC_PRODUCT_SIMPLE_FIELDS:
             if key in rec._fields:
                 payload[key] = rec[key]
+        for field_name, key in OC_PRODUCT_NAMED_FIELDS.items():
+            if field_name in rec._fields:
+                payload[key] = rec[field_name].name or False
         if 'alternate_name_ids' in rec._fields:
             payload['alternate_names'] = [{
                 'name': alt.name,

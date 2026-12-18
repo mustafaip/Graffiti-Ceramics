@@ -70,6 +70,26 @@ class TestReceivers(TransactionCase):
         self.assertEqual(tmpl.description_sale, 'Matt finish')
         self.assertEqual(tmpl.weight, 25.5)
 
+    def test_tile_size_thickness_origin(self):
+        Template = self.env['product.template']
+        if 'tile_size_id' not in Template._fields:
+            self.skipTest('product_tile_attributes not installed')
+        data = {
+            'name': 'Adresia - 120x240 - 9mm - Turkey', 'type': 'consu',
+            'tile_size': '120x240', 'tile_thickness': '9mm', 'tile_origin': 'Turkey',
+        }
+        tmpl = Template.browse(self.R._oc_receive_product_template('write', data, 9120)['local_id'])
+        self.assertEqual(tmpl.name, 'Adresia - 120x240 - 9mm - Turkey')
+        self.assertEqual(tmpl.tile_size_id.name, '120x240')
+        self.assertEqual(tmpl.tile_origin_id.name, 'Turkey')
+        # A value the other side added to its list arrives too.
+        data.update(name='Adresia - 120x240 - 9mm - Spain', tile_origin='Spain')
+        self.R._oc_receive_product_template('write', data, 9120)
+        self.assertEqual(tmpl.tile_origin_id.name, 'Spain')
+        self.assertEqual(tmpl.name, 'Adresia - 120x240 - 9mm - Spain')
+        payload = tmpl._oc_product_payload(tmpl)
+        self.assertEqual((payload['tile_size'], payload['tile_origin']), ('120x240', 'Spain'))
+
     def test_duplicate_barcode_does_not_lose_product(self):
         self.env['product.template'].create({'name': 'Other', 'barcode': '6290000000001'})
         res = self.R._oc_receive_product_template('write', {

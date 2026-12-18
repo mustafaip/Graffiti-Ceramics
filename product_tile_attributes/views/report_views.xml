@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Sales > Reporting: filter and group by Design / Size / Thickness / Origin -->
+    <record id="sale_report_search_tile" model="ir.ui.view">
+        <field name="name">sale.report.search.tile</field>
+        <field name="model">sale.report</field>
+        <field name="inherit_id" ref="sale.view_order_product_search"/>
+        <field name="arch" type="xml">
+            <field name="product_tmpl_id" position="after">
+                <field name="tile_design"/>
+                <field name="tile_size_id"/>
+                <field name="tile_thickness_id"/>
+                <field name="tile_origin_id"/>
+            </field>
+            <filter name="Category" position="after">
+                <filter string="Design" name="group_by_tile_design" context="{'group_by': 'tile_design'}"/>
+                <filter string="Size" name="group_by_tile_size" context="{'group_by': 'tile_size_id'}"/>
+                <filter string="Thickness" name="group_by_tile_thickness" context="{'group_by': 'tile_thickness_id'}"/>
+                <filter string="Origin" name="group_by_tile_origin" context="{'group_by': 'tile_origin_id'}"/>
+            </filter>
+        </field>
+    </record>
+
+    <!-- Invoicing > Reporting > Invoices Analysis -->
+    <record id="account_invoice_report_search_tile" model="ir.ui.view">
+        <field name="name">account.invoice.report.search.tile</field>
+        <field name="model">account.invoice.report</field>
+        <field name="inherit_id" ref="account.view_account_invoice_report_search"/>
+        <field name="arch" type="xml">
+            <field name="product_categ_id" position="after">
+                <field name="tile_design"/>
+                <field name="tile_size_id"/>
+                <field name="tile_thickness_id"/>
+                <field name="tile_origin_id"/>
+            </field>
+            <filter name="category_product" position="after">
+                <filter string="Design" name="group_by_tile_design" context="{'group_by': 'tile_design'}"/>
+                <filter string="Size" name="group_by_tile_size" context="{'group_by': 'tile_size_id'}"/>
+                <filter string="Thickness" name="group_by_tile_thickness" context="{'group_by': 'tile_thickness_id'}"/>
+                <filter string="Origin" name="group_by_tile_origin" context="{'group_by': 'tile_origin_id'}"/>
+            </filter>
+        </field>
+    </record>
+</odoo>

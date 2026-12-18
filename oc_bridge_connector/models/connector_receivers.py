@@ -17,6 +17,15 @@ OC_PRODUCT_SIMPLE_FIELDS = (
     'sell_by', 'full_boxes_only',
 )
 
+# Product many2one fields synced by the NAME of the value (module
+# product_tile_attributes): field -> payload key. A value missing on the
+# receiving side is created there.
+OC_PRODUCT_NAMED_FIELDS = {
+    'tile_size_id': 'tile_size',
+    'tile_thickness_id': 'tile_thickness',
+    'tile_origin_id': 'tile_origin',
+}
+
 
 def _oc_parse_date(value, date_only=False):
     """ISO string from the other side -> naive datetime / date, or False."""
@@ -290,6 +299,15 @@ class OcConnectorReceivers(models.AbstractModel):
             parent = categ
         return parent
 
+    def _oc_find_or_create_named(self, model_name, name):
+        """A simple list value (size, thickness, origin) by name, archived
+        ones included; created when missing. Empty name -> empty record."""
+        Model = self.env[model_name].sudo().with_context(active_test=False)
+        if not name:
+            return Model
+        rec = Model.search([('name', '=ilike', name.strip())], limit=1)
+        return rec or Model.create({'name': name})
+
     def _oc_tax_commands(self, template, taxes_data, field_name, tax_use):
         """Link matching taxes (same use, type and rate; same name preferred)
         in EVERY company that has no tax of that kind on the product yet.
@@ -422,6 +440,10 @@ class OcConnectorReceivers(models.AbstractModel):
                 if data[key] not in allowed:
                     continue
             vals[key] = data[key]
+        for field_name, key in OC_PRODUCT_NAMED_FIELDS.items():
+            if key in data and field_name in Template._fields:
+                vals[field_name] = self._oc_find_or_create_named(
+                    Template._fields[field_name].comodel_name, data[key]).id
 
         link_only = bool(data.get('_link_only'))
         Rec = self.with_context(oc_connector_sync=True)

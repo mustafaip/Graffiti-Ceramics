@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Starting lists: sizes and thicknesses found in the product list (Dec 2026), origins from the client. Edit them in Sales > Configuration. -->
+    <record id="tile_size_7x21" model="product.tile.size"><field name="name">7x21</field></record>
+    <record id="tile_size_7_5x30" model="product.tile.size"><field name="name">7.5x30</field></record>
+    <record id="tile_size_13x13" model="product.tile.size"><field name="name">13x13</field></record>
+    <record id="tile_size_20x120" model="product.tile.size"><field name="name">20x120</field></record>
+    <record id="tile_size_30x120" model="product.tile.size"><field name="name">30x120</field></record>
+    <record id="tile_size_60x60" model="product.tile.size"><field name="name">60x60</field></record>
+    <record id="tile_size_60x120" model="product.tile.size"><field name="name">60x120</field></record>
+    <record id="tile_size_60x180" model="product.tile.size"><field name="name">60x180</field></record>
+    <record id="tile_size_80x160" model="product.tile.size"><field name="name">80x160</field></record>
+    <record id="tile_size_80x240" model="product.tile.size"><field name="name">80x240</field></record>
+    <record id="tile_size_90x270" model="product.tile.size"><field name="name">90x270</field></record>
+    <record id="tile_size_120x120" model="product.tile.size"><field name="name">120x120</field></record>
+    <record id="tile_size_120x180" model="product.tile.size"><field name="name">120x180</field></record>
+    <record id="tile_size_120x240" model="product.tile.size"><field name="name">120x240</field></record>
+    <record id="tile_size_120x270" model="product.tile.size"><field name="name">120x270</field></record>
+    <record id="tile_size_120x280" model="product.tile.size"><field name="name">120x280</field></record>
+    <record id="tile_size_120x320" model="product.tile.size"><field name="name">120x320</field></record>
+    <record id="tile_size_160x320" model="product.tile.size"><field name="name">160x320</field></record>
+    <record id="tile_size_163_5x323" model="product.tile.size"><field name="name">163.5x323</field></record>
+    <record id="tile_thickness_6mm" model="product.tile.thickness"><field name="name">6mm</field></record>
+    <record id="tile_thickness_9mm" model="product.tile.thickness"><field name="name">9mm</field></record>
+    <record id="tile_thickness_12mm" model="product.tile.thickness"><field name="name">12mm</field></record>
+    <record id="tile_thickness_14mm" model="product.tile.thickness"><field name="name">14mm</field></record>
+    <record id="tile_thickness_15mm" model="product.tile.thickness"><field name="name">15mm</field></record>
+    <record id="tile_thickness_20mm" model="product.tile.thickness"><field name="name">20mm</field></record>
+    <record id="tile_origin_india" model="product.tile.origin"><field name="name">India</field></record>
+    <record id="tile_origin_italy" model="product.tile.origin"><field name="name">Italy</field></record>
+    <record id="tile_origin_china" model="product.tile.origin"><field name="name">China</field></record>
+    <record id="tile_origin_malaysia" model="product.tile.origin"><field name="name">Malaysia</field></record>
+    <record id="tile_origin_turkey" model="product.tile.origin"><field name="name">Turkey</field></record>
+</odoo>

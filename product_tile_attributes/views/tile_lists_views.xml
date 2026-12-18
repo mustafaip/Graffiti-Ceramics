@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Sizes -->
+    <record id="product_tile_size_list" model="ir.ui.view">
+        <field name="name">product.tile.size.list</field>
+        <field name="model">product.tile.size</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" string="Tile Sizes">
+                <field name="sequence" widget="handle"/>
+                <field name="name" placeholder="e.g. 120x280 (cm)"/>
+                <field name="sqm_per_piece"/>
+                <field name="product_count"/>
+                <button name="action_open_products" type="object" string="Products" icon="fa-th-list"
+                        invisible="not id"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+    <record id="product_tile_size_search" model="ir.ui.view">
+        <field name="name">product.tile.size.search</field>
+        <field name="model">product.tile.size</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+    <record id="action_product_tile_size" model="ir.actions.act_window">
+        <field name="name">Tile Sizes</field>
+        <field name="res_model">product.tile.size</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add a tile size</p>
+            <p>Width x length in cm, e.g. 120x280. SQM per piece is calculated (1.2 x 2.8 = 3.36).</p>
+        </field>
+    </record>
+
+    <!-- Thicknesses -->
+    <record id="product_tile_thickness_list" model="ir.ui.view">
+        <field name="name">product.tile.thickness.list</field>
+        <field name="model">product.tile.thickness</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" string="Tile Thicknesses">
+                <field name="sequence" widget="handle"/>
+                <field name="name" placeholder="e.g. 9mm"/>
+                <field name="product_count"/>
+                <button name="action_open_products" type="object" string="Products" icon="fa-th-list"
+                        invisible="not id"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_product_tile_thickness" model="ir.actions.act_window">
+        <field name="name">Tile Thicknesses</field>
+        <field name="res_model">product.tile.thickness</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add a thickness</p>
+            <p>e.g. 9mm</p>
+        </field>
+    </record>
+
+    <!-- Origins -->
+    <record id="product_tile_origin_list" model="ir.ui.view">
+        <field name="name">product.tile.origin.list</field>
+        <field name="model">product.tile.origin</field>
+        <field name="arch" type="xml">
+            <list editable="bottom" string="Tile Origins">
+                <field name="sequence" widget="handle"/>
+                <field name="name" placeholder="e.g. Turkey"/>
+                <field name="product_count"/>
+                <button name="action_open_products" type="object" string="Products" icon="fa-th-list"
+                        invisible="not id"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+    <record id="action_product_tile_origin" model="ir.actions.act_window">
+        <field name="name">Tile Origins</field>
+        <field name="res_model">product.tile.origin</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add an origin</p>
+            <p>e.g. Turkey</p>
+        </field>
+    </record>
+
+    <menuitem id="menu_tile_lists" name="Tiles" parent="sale.menu_sale_config" sequence="35"/>
+    <menuitem id="menu_tile_sizes" action="action_product_tile_size" parent="menu_tile_lists" sequence="10"/>
+    <menuitem id="menu_tile_thicknesses" action="action_product_tile_thickness" parent="menu_tile_lists" sequence="20"/>
+    <menuitem id="menu_tile_origins" action="action_product_tile_origin" parent="menu_tile_lists" sequence="30"/>
+</odoo>
