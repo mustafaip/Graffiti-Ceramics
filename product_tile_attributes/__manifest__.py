@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
-    'name': 'Tile Size, Thickness and Origin',
-    'version': '20.0.1.0.1',
+    'name': 'Tile Size, Thickness, Origin and Brand',
+    'version': '20.0.1.1.0',
     'category': 'Sales',
     'summary': 'Build the product name from Size / Thickness / Origin and report sales by them.',
     'description': """
@@ -16,16 +16,20 @@ On the product form, under the name, pick **Size**, **Thickness** and
 Parts left empty are left out of the name; changing one rebuilds the name.
 Products that have none of them (sanitary ware, services) are not touched.
 
+* **Brand** is a separate field for every product (tiles, sanitary ware...). It
+  is not part of the name.
 * **SQM per Piece** is filled in from the size for products sold in SQM
   (120x280 cm = 1.2 x 2.8 = 3.36).
-* **Lists**: Sales > Configuration > Tiles > Sizes / Thicknesses / Origins.
+* **Lists**: Sales > Configuration > Tiles > Sizes / Thicknesses /
+  Origins / Brands.
 * **Reports**: Sales Analysis and Invoices Analysis can be filtered and grouped
-  by Design, Size, Thickness and Origin.
+  by Design, Size, Thickness, Origin and Brand. Sales > Reporting > Brands
+  opens the sales per brand.
 * **Existing products**: on install, size and thickness are read from the
   current names ("Adresia Walnut-60x120-20mm" -> "Adresia Walnut - 60x120 -
   20mm"). Later on, select products > Actions > Read Size / Thickness from
   Name does the same.
-* The Community <-> Enterprise connector syncs the three fields (install the
+* The Community <-> Enterprise connector syncs the four fields (install the
   module on both databases).
 """,
     'author': 'amp Data Solutions',

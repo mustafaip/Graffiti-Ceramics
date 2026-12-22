@@ -8,3 +8,6 @@ access_tile_thickness_product_manager,product.tile.thickness product manager,pro
 access_tile_origin_user,product.tile.origin user,product.tile.origin,base.group_user,r,
 access_tile_origin_sale_manager,product.tile.origin sale manager,product.tile.origin,sales_team.group_sale_manager,crud,
 access_tile_origin_product_manager,product.tile.origin product manager,product.tile.origin,product.group_product_manager,crud,
+access_tile_brand_user,product.tile.brand user,product.tile.brand,base.group_user,r,
+access_tile_brand_sale_manager,product.tile.brand sale manager,product.tile.brand,sales_team.group_sale_manager,crud,
+access_tile_brand_product_manager,product.tile.brand product manager,product.tile.brand,product.group_product_manager,crud,

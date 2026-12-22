@@ -4,7 +4,7 @@ from odoo.tools import float_compare
 
 # Order fields whose change can alter the discount line.
 SYNC_FIELDS = {'fixed_discount', 'fixed_discount_basis', 'order_line',
-               'pricelist_id', 'fiscal_position_id', 'is_sample'}
+               'pricelist_id', 'fiscal_position_id'}
 
 
 class SaleOrder(models.Model):

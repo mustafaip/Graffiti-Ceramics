@@ -111,6 +111,38 @@ class ProductTileOrigin(models.Model):
         return _open_products(self, 'tile_origin_id')
 
 
+class ProductTileBrand(models.Model):
+    _name = 'product.tile.brand'
+    _description = 'Product Brand'
+    _order = 'sequence, name'
+
+    name = fields.Char(string='Brand', required=True)
+    sequence = fields.Integer(default=10)
+    active = fields.Boolean(default=True)
+    product_count = fields.Integer(compute='_compute_product_count', string='Products')
+
+    # "RAK" and "Rak" would split one brand over two rows in the reports.
+    _name_uniq = models.UniqueIndex('(lower(name))', 'This brand already exists.')
+
+    def _compute_product_count(self):
+        _compute_count(self, 'tile_brand_id')
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get('name'):
+                vals['name'] = ' '.join(vals['name'].split())
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if vals.get('name'):
+            vals['name'] = ' '.join(vals['name'].split())
+        return super().write(vals)
+
+    def action_open_products(self):
+        return _open_products(self, 'tile_brand_id')
+
+
 def _compute_count(records, field_name):
     counts = dict(records.env['product.template'].with_context(active_test=True)._read_group(
         [(field_name, 'in', records.ids)], [field_name], ['__count']))

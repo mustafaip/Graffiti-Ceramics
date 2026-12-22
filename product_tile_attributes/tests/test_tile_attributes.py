@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from odoo.tools import mute_logger
 from odoo.tests import Form, TransactionCase, tagged
 
 from ..models.tile_name import normalize_size, parse_name, size_area
@@ -154,3 +155,31 @@ class TestTileAttributes(TransactionCase):
         copy.name = 'Bianco'
         self.assertEqual(copy.name, 'Bianco - 120x240 - 9mm - Turkey')
         self.assertIn('(copy)', self.Template.create({'name': 'Mixer'}).copy().name)
+
+    def test_brand(self):
+        """Reported per brand, in sales and in invoices; never in the name."""
+        Brand = self.env['product.tile.brand']
+        rak, other = Brand.create([{'name': ' RAK  Test '}, {'name': 'Other Test'}])
+        self.assertEqual(rak.name, 'RAK Test')
+        with mute_logger('odoo.sql_db'), self.assertRaises(Exception), self.cr.savepoint():
+            Brand.create({'name': 'rak test'})
+        products = self.Template.create([
+            {'name': 'Brand Tile', 'tile_size_id': self.size.id, 'tile_brand_id': rak.id,
+             'taxes_id': [(5,)], 'invoice_policy': 'order'},
+            {'name': 'Brand Basin', 'tile_brand_id': other.id,
+             'taxes_id': [(5,)], 'invoice_policy': 'order'}]).product_variant_id
+        self.assertEqual(products.mapped('name'), ['Brand Tile - 120x240', 'Brand Basin'])
+        self.assertEqual(rak.product_count, 1)
+        order = self.env['sale.order'].create({
+            'partner_id': self.env['res.partner'].create({'name': 'Brand Customer'}).id,
+            'order_line': [(0, 0, {'product_id': p.id, 'product_uom_qty': q, 'price_unit': 10})
+                           for p, q in zip(products, (4, 7))]})
+        order.action_confirm()
+        invoice = order._create_invoices()
+        invoice.action_post()
+        self.env.flush_all()
+        expected = {rak: 40, other: 70}
+        for model, domain in (('sale.report', [('name', '=', order.name)]),
+                              ('account.invoice.report', [('move_id', '=', invoice.id)])):
+            groups = dict(self.env[model]._read_group(domain, ['tile_brand_id'], ['price_subtotal:sum']))
+            self.assertEqual({b: round(v, 2) for b, v in groups.items()}, expected, model)

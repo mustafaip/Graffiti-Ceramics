@@ -8,9 +8,9 @@ from .connector_queue import MAX_RETRIES
 
 _logger = logging.getLogger(__name__)
 
-# Order options of other modules, sent when installed: free-of-cost sample
-# (graffiti_sample_invoice), fixed discount (graffiti_sale_discount).
-OC_SALE_OPTION_FIELDS = ('is_sample', 'fixed_discount', 'fixed_discount_basis')
+# Order options of other modules, sent when installed: fixed discount
+# (graffiti_sale_discount).
+OC_SALE_OPTION_FIELDS = ('fixed_discount', 'fixed_discount_basis')
 
 
 class OcConnectorMixin(models.AbstractModel):

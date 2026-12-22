@@ -66,32 +66,14 @@ class TestSampleInvoice(TransactionCase):
         self.assertTrue(form.record.is_sample)
         self.assertEqual(form.record.amount_total, 0)
 
-    def test_from_quotation(self):
-        with Form(self.env['sale.order']) as form:
-            form.partner_id = self.partner
-            with form.order_line.new() as line:
-                line.product_id = self.product
-                line.product_uom_qty = 3
-            form.is_sample = True
-        order = form.record
-        self.assertEqual(order.amount_total, 0)
-        order.order_line.price_unit = 5
-        self.assertEqual(order.amount_total, 0)
-        normal = order.copy({'is_sample': False})
-        normal._recompute_prices()
-        self.assertEqual(normal.amount_untaxed, 240)
-        (order | normal).action_confirm()
-        invoices = (order | normal)._create_invoices()
-        self.assertEqual(len(invoices), 2, 'never mixed on one invoice')
-        invoices.action_post()
-        self._number(order.invoice_ids.name)
-        self.assertEqual(order.invoice_ids.amount_total, 0)
-        self.assertEqual(order.invoice_ids.payment_state, 'paid')
-        self.assertEqual(order.invoice_status, 'invoiced')
-        self.assertFalse(normal.invoice_ids.is_sample)
+    def test_print_and_no_quotation_field(self):
+        self.assertNotIn('is_sample', self.env['sale.order']._fields if 'sale.order' in self.env else {})
+        sample = self._invoice(is_sample=True)
+        sample.action_post()
+        self.assertEqual(sample.payment_state, 'paid')
         html = str(self.env['ir.qweb']._render('account.report_invoice_document', {
-            'o': order.invoice_ids, 'docs': order.invoice_ids, 'lang': 'en_US', 'proforma': False,
-            'res_company': order.company_id}))
+            'o': sample, 'docs': sample, 'lang': 'en_US', 'proforma': False,
+            'res_company': sample.company_id}))
         self.assertIn('Sample Invoice', html)
         self.assertIn('Free of Cost', html)
 

@@ -73,11 +73,11 @@ class TestSender(TransactionCase):
         self.assertEqual(job.state, 'failed')
         self.assertIn('could not be sent first', job.last_error)
 
-    def test_discount_and_sample_travel(self):
-        """What Community sends for a discounted / sample order arrives the same."""
+    def test_discount_travels(self):
+        """What Community sends for a discounted order arrives the same."""
         Order = self.env['sale.order']
-        if not {'fixed_discount', 'is_sample'} <= set(Order._fields):
-            self.skipTest('graffiti_sale_discount / graffiti_sample_invoice not installed')
+        if 'fixed_discount' not in Order._fields:
+            self.skipTest('graffiti_sale_discount not installed')
         self.product.write({'list_price': 100, 'taxes_id': False})
         lines = [(0, 0, {'product_id': self.product.id, 'product_uom_qty': 5}),
                  (0, 0, {'product_id': self.product.id, 'product_uom_qty': 5})]
@@ -99,12 +99,7 @@ class TestSender(TransactionCase):
         source.fixed_discount = 100
         self.assertEqual(receive(), order)
         self.assertEqual((order.amount_total, len(order.order_line)), (900, 3))
-        source.is_sample = True
-        receive()
-        self.assertEqual((order.is_sample, order.amount_total, len(order.order_line)), (True, 0, 2))
         # Confirmed on Enterprise: a re-send is fine, a changed discount is reported.
-        source.is_sample = False
-        source._recompute_prices()
         source.fixed_discount = 50
         order = receive(9901)
         order.with_context(oc_connector_sync=True).sudo().action_confirm()
@@ -141,3 +136,24 @@ class TestSender(TransactionCase):
                          ('Roll Test', 'Running Mtr Test', 25))
         self.assertEqual(mixin._oc_find_uom('roll test', data['uom_relative']), uom, "never twice")
         self.assertFalse(mixin._oc_find_uom('Unknown Unit'), "older sender: not invented")
+
+    def test_brand_travels(self):
+        """A brand the receiving side lacks is created there, once."""
+        if 'tile_brand_id' not in self.product._fields:
+            self.skipTest('product_tile_attributes not installed')
+        Brand = self.env['product.tile.brand']
+        tmpl = self.product.product_tmpl_id
+        tmpl.tile_brand_id = Brand.create({'name': 'Brand Test'})
+        self.assertTrue(self._jobs('product.template').filtered(lambda j: j.res_id == tmpl.id))
+        data = tmpl._oc_product_payload(tmpl)
+        self.assertEqual(data['tile_brand'], 'Brand Test')
+        tmpl.tile_brand_id = False
+        Brand.search([('name', '=', 'Brand Test')]).unlink()
+        receiver = self.env['oc.connector.mixin'].sudo()
+        data.update(name='Branded Elsewhere', default_code='BRX', barcode=False,
+                    _match_key={'default_code': 'BRX', 'name': 'Branded Elsewhere'})
+        for _i in range(2):
+            receiver._oc_receive_product_template('write', dict(data), 987654)
+        product = self.env['product.template'].search([('default_code', '=', 'BRX')])
+        self.assertEqual((len(product), product.tile_brand_id.name), (1, 'Brand Test'))
+        self.assertEqual(Brand.search_count([('name', '=ilike', 'brand test')]), 1)

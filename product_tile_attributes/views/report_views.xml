@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Sales > Reporting: filter and group by Design / Size / Thickness / Origin -->
+    <!-- Sales > Reporting: filter and group by Design / Size / Thickness / Origin / Brand -->
     <record id="sale_report_search_tile" model="ir.ui.view">
         <field name="name">sale.report.search.tile</field>
         <field name="model">sale.report</field>
@@ -11,12 +11,14 @@
                 <field name="tile_size_id"/>
                 <field name="tile_thickness_id"/>
                 <field name="tile_origin_id"/>
+                <field name="tile_brand_id"/>
             </field>
             <filter name="Category" position="after">
                 <filter string="Design" name="group_by_tile_design" context="{'group_by': 'tile_design'}"/>
                 <filter string="Size" name="group_by_tile_size" context="{'group_by': 'tile_size_id'}"/>
                 <filter string="Thickness" name="group_by_tile_thickness" context="{'group_by': 'tile_thickness_id'}"/>
                 <filter string="Origin" name="group_by_tile_origin" context="{'group_by': 'tile_origin_id'}"/>
+                <filter string="Brand" name="group_by_tile_brand" context="{'group_by': 'tile_brand_id'}"/>
             </filter>
         </field>
     </record>
@@ -32,13 +34,27 @@
                 <field name="tile_size_id"/>
                 <field name="tile_thickness_id"/>
                 <field name="tile_origin_id"/>
+                <field name="tile_brand_id"/>
             </field>
             <filter name="category_product" position="after">
                 <filter string="Design" name="group_by_tile_design" context="{'group_by': 'tile_design'}"/>
                 <filter string="Size" name="group_by_tile_size" context="{'group_by': 'tile_size_id'}"/>
                 <filter string="Thickness" name="group_by_tile_thickness" context="{'group_by': 'tile_thickness_id'}"/>
                 <filter string="Origin" name="group_by_tile_origin" context="{'group_by': 'tile_origin_id'}"/>
+                <filter string="Brand" name="group_by_tile_brand" context="{'group_by': 'tile_brand_id'}"/>
             </filter>
         </field>
     </record>
+
+    <!-- Sales > Reporting > Brands -->
+    <record id="action_sale_report_brand" model="ir.actions.act_window">
+        <field name="name">Sales Analysis By Brands</field>
+        <field name="res_model">sale.report</field>
+        <field name="view_mode">graph,pivot,list</field>
+        <field name="view_id" ref="sale.sale_report_graph_bar"/>
+        <field name="search_view_id" ref="sale.view_order_product_search"/>
+        <field name="context">{'search_default_Sales': 1, 'search_default_group_by_tile_brand': 1, 'group_by': 'tile_brand_id', 'graph_measure': 'price_subtotal', 'pivot_measures': ['product_uom_qty', 'price_subtotal', 'price_total'], 'search_default_filter_order_date': 1}</field>
+    </record>
+    <menuitem id="menu_sale_report_brand" name="Brands" parent="sale.menu_sale_report"
+              action="action_sale_report_brand" sequence="35"/>
 </odoo>

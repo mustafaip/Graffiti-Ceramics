@@ -26,6 +26,7 @@ OC_PRODUCT_NAMED_FIELDS = {
     'tile_size_id': 'tile_size',
     'tile_thickness_id': 'tile_thickness',
     'tile_origin_id': 'tile_origin',
+    'tile_brand_id': 'tile_brand',
 }
 
 
@@ -555,10 +556,9 @@ class OcConnectorReceivers(models.AbstractModel):
         if early:
             return early
 
-        # Losing a discount or a free sample would change what the customer pays:
+        # Losing a discount would change what the customer pays:
         # hold the order instead (it is retried).
-        for key, module in (('is_sample', 'Sample Invoices (Free of Cost)'),
-                            ('fixed_discount', 'Quotation Fixed Discount')):
+        for key, module in (('fixed_discount', 'Quotation Fixed Discount'),):
             if data.get(key) and key not in self.env['sale.order']._fields:
                 raise UserError(
                     f"Order {ref} uses '{module}', which is not installed here. "

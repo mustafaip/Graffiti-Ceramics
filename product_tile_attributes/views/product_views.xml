@@ -22,6 +22,10 @@
                     </group>
                 </group>
             </div>
+            <field name="categ_id" position="after">
+                <field name="tile_brand_id" options="{'no_create_edit': True, 'no_open': True}"
+                       placeholder="e.g. RAK"/>
+            </field>
         </field>
     </record>
 
@@ -34,6 +38,7 @@
                 <field name="tile_size_id" optional="hide"/>
                 <field name="tile_thickness_id" optional="hide"/>
                 <field name="tile_origin_id" optional="hide"/>
+                <field name="tile_brand_id" optional="show"/>
             </field>
         </field>
     </record>
@@ -48,11 +53,13 @@
                 <field name="tile_size_id"/>
                 <field name="tile_thickness_id"/>
                 <field name="tile_origin_id"/>
+                <field name="tile_brand_id"/>
             </field>
             <filter name="group_by_categ_id" position="after">
                 <filter string="Size" name="group_by_tile_size" context="{'group_by': 'tile_size_id'}"/>
                 <filter string="Thickness" name="group_by_tile_thickness" context="{'group_by': 'tile_thickness_id'}"/>
                 <filter string="Origin" name="group_by_tile_origin" context="{'group_by': 'tile_origin_id'}"/>
+                <filter string="Brand" name="group_by_tile_brand" context="{'group_by': 'tile_brand_id'}"/>
             </filter>
         </field>
     </record>

@@ -20,13 +20,4 @@
             </div>
         </xpath>
     </template>
-
-    <template id="report_saleorder_document_sample" inherit_id="sale.report_saleorder_document">
-        <xpath expr="//div[@id='informations']" position="inside">
-            <div t-if="doc.is_sample" class="col" name="sample_foc">
-                <strong>Type</strong>
-                <div>Sample - Free of Cost</div>
-            </div>
-        </xpath>
-    </template>
 </odoo>

@@ -24,6 +24,10 @@ class ProductTemplate(models.Model):
     tile_origin_id = fields.Many2one(
         'product.tile.origin', string='Origin', index=True, ondelete='restrict',
         tracking=True, help='Added to the product name.')
+    # Not part of the name, so not in TILE_FIELDS.
+    tile_brand_id = fields.Many2one(
+        'product.tile.brand', string='Brand', index=True, ondelete='restrict',
+        tracking=True, help='Used in the sales and invoice reports. Not part of the name.')
     tile_design = fields.Char(
         string='Design', compute='_compute_tile_design', store=True, index=True,
         help='The product name without size, thickness and origin, e.g. "Adresia".')
