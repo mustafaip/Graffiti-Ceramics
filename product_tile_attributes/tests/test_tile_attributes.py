@@ -135,3 +135,22 @@ class TestTileAttributes(TransactionCase):
             [('move_id', '=', invoice.id)], ['tile_size_id'], ['price_subtotal:sum']))
         self.assertEqual({s.name: round(v, 2) for s, v in groups.items()},
                          {'120x240': 100.0, '60x120': 300.0})
+
+    def test_duplicate(self):
+        """Duplicate hands over the name in every language at once."""
+        self.env['res.lang']._activate_lang('fr_FR')
+        tmpl = self.Template.create({
+            'name': 'Adresia', 'uom_id': self.sqm.id, 'tile_size_id': self.size.id,
+            'tile_thickness_id': self.thick.id, 'tile_origin_id': self.turkey.id})
+        tmpl.with_context(lang='fr_FR').name = 'Adresia FR'
+        for source in (tmpl, tmpl.product_variant_id):
+            copy = source.copy()
+            copy = copy if copy._name == 'product.template' else copy.product_tmpl_id
+            self.assertEqual(copy.name, 'Adresia (copy) - 120x240 - 9mm - Turkey')
+            self.assertEqual(copy.tile_design, 'Adresia (copy)')
+            self.assertEqual(copy.sqm_per_piece, 2.88)
+            self.assertEqual((copy.tile_size_id, copy.tile_origin_id), (self.size, self.turkey))
+        # Renaming the copy leaves no trace of "(copy)".
+        copy.name = 'Bianco'
+        self.assertEqual(copy.name, 'Bianco - 120x240 - 9mm - Turkey')
+        self.assertIn('(copy)', self.Template.create({'name': 'Mixer'}).copy().name)

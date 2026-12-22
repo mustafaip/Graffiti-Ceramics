@@ -94,3 +94,20 @@ class TestSellBy(TransactionCase):
         self.assertEqual(picking.state, 'done')
         self.assertAlmostEqual(self.tile.qty_available, 100 - 4.32, 2)
         self.assertAlmostEqual(line.qty_delivered, 12, 2)
+
+    def test_other_units(self):
+        """Units and running metres show their own unit; tiles show SQM."""
+        metre = self.env['uom.uom'].create({'name': 'Running Mtr'})
+        rail, tap = self.env['product.product'].create([
+            {'name': 'Rail', 'type': 'consu', 'uom_id': metre.id, 'list_price': 10},
+            {'name': 'Tap', 'type': 'consu', 'list_price': 10}])
+        for product, unit in ((rail, 'Running Mtr'), (tap, 'Units')):
+            line = self._line(product, product_uom_qty=2.5)
+            self.assertFalse(line.box_conversion_active)
+            self.assertEqual(line.product_uom_id.name, unit)
+            self.assertEqual(line.price_subtotal, 25)
+        self.assertEqual(self._line(self.tile).box_unit_name, 'SQM')
+        # Sold by length in 2.4 m pieces.
+        rail.write({'sqm_per_piece': 2.4, 'full_boxes_only': False})
+        line = self._line(rail, piece_qty=2)
+        self.assertEqual((line.box_unit_name, line.product_uom_qty), ('Running Mtr', 4.8))

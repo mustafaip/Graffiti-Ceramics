@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 from odoo import models, api
 
+from .connector_mixin import OC_SALE_OPTION_FIELDS
+
 # Line fields whose change must reach the other side.
 OC_SALE_LINE_SYNC_FIELDS = {
     'product_id', 'product_uom_qty', 'product_uom_id', 'price_unit', 'discount',
@@ -31,14 +33,20 @@ class SaleOrder(models.Model):
         # A quotation with no product yet (e.g. just saved to open the
         # Catalog) is not sent: it would arrive as an empty order. It goes
         # out as soon as its first product line exists.
-        orders = self.filtered(lambda o: o.order_line.filtered(lambda l: not l.display_type))
+        orders = self.filtered(lambda o: o._oc_product_lines())
         orders._oc_push(operation, 'sale.order', self._oc_order_payload)
+
+    def _oc_product_lines(self):
+        """Lines with a product, without the one that carries the order's fixed
+        discount (graffiti_sale_discount): the other side makes its own."""
+        return self.order_line.filtered(lambda l: not l.display_type and not (
+            'is_fixed_discount_line' in l._fields and l.is_fixed_discount_line))
 
     def _oc_sync_dependencies(self):
         """Records the other side must know before this order (see queue)."""
         self.ensure_one()
         partner = self.partner_id
-        lines = self.order_line.filtered(lambda l: not l.display_type and l.product_id)
+        lines = self._oc_product_lines().filtered('product_id')
         return [
             ('res.partner', partner.commercial_partner_id | partner, '_oc_partner_payload'),
             ('product.template', lines.product_id.product_tmpl_id, '_oc_product_payload'),
@@ -46,7 +54,10 @@ class SaleOrder(models.Model):
 
     def _oc_order_payload(self, rec):
         lines = []
+        product_lines = rec._oc_product_lines()
         for line in rec.order_line.sorted('sequence'):
+            if not line.display_type and line not in product_lines:
+                continue  # the fixed discount, sent as a figure below
             if line.display_type:
                 # Sections / notes travel too, in place, so the order reads the same.
                 lines.append({'display_type': line.display_type, 'name': line.name})
@@ -79,6 +90,7 @@ class SaleOrder(models.Model):
             'note': rec.note,
             'state': rec.state,
             'lines': lines,
+            **{f: rec[f] for f in OC_SALE_OPTION_FIELDS if f in rec._fields},
             '_match_key': {'source_reference': rec.name},
         }
 

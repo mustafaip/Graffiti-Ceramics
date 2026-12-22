@@ -8,14 +8,17 @@
             <!-- Alternate-name picker takes the place of the Product column.
                  It must always offer the WHOLE catalogue (every product has a
                  regular-name entry), never only the current product's names:
-                 otherwise a line can't be switched to another product. -->
+                 otherwise a line can't be switched to another product.
+                 "Create and edit..." opens the product form (users with the
+                 "Create" right on products). No one-click create: a typing
+                 mistake would become a product without unit or price. -->
             <xpath expr="//field[@name='order_line']//list//field[@name='product_template_id']" position="before">
                 <field name="alternate_name_id"
                        string="Product"
                        widget="alternate_name_product_many2one"
                        readonly="not product_updatable"
                        context="{'alt_name_only': True}"
-                       options="{'no_create': True, 'no_open': True}"
+                       options="{'no_quick_create': True, 'no_open': True}"
                        domain="[('product_tmpl_id.sale_ok', '=', True), ('product_tmpl_id.company_id', 'in', [company_id, False])]"/>
             </xpath>
             <!-- Original product column stays available but hidden by default -->

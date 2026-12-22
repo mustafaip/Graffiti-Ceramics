@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Sub Total / Discount / VAT / Total, same as on the invoice. -->
+    <template id="fixed_discount_totals">
+        <tr class="o_subtotal">
+            <td>Sub Total</td>
+            <td class="text-end"><span t-field="order.amount_before_discount"/></td>
+        </tr>
+        <tr>
+            <td>Discount</td>
+            <td class="text-end">- <span t-field="order.fixed_discount_net"/></td>
+        </tr>
+        <tr>
+            <td>VAT</td>
+            <td class="text-end"><span t-field="order.amount_tax"/></td>
+        </tr>
+        <tr class="border-black o_total">
+            <td><strong>Total Amount</strong></td>
+            <td class="text-end"><strong><span t-field="order.amount_total"/></strong></td>
+        </tr>
+    </template>
+
+    <template id="report_saleorder_document_fixed_discount" inherit_id="sale.report_saleorder_document">
+        <xpath expr="//div[@id='total']//t[@t-call='sale.document_tax_totals']" position="attributes">
+            <attribute name="t-if">not doc.fixed_discount_net</attribute>
+        </xpath>
+        <xpath expr="//div[@id='total']//t[@t-call='sale.document_tax_totals']" position="before">
+            <t t-if="doc.fixed_discount_net" t-call="graffiti_sale_discount.fixed_discount_totals" order="doc"/>
+        </xpath>
+    </template>
+
+    <template id="portal_totals_fixed_discount" inherit_id="sale.sale_order_portal_content_totals_table">
+        <xpath expr="//table[@name='sale_order_totals_table']/t" position="attributes">
+            <attribute name="t-if">not sale_order.fixed_discount_net</attribute>
+        </xpath>
+        <xpath expr="//table[@name='sale_order_totals_table']/t" position="before">
+            <t t-if="sale_order.fixed_discount_net" t-call="graffiti_sale_discount.fixed_discount_totals" order="sale_order"/>
+        </xpath>
+    </template>
+</odoo>

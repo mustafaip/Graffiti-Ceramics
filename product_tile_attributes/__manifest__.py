@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Tile Size, Thickness and Origin',
-    'version': '20.0.1.0.0',
+    'version': '20.0.1.0.1',
     'category': 'Sales',
     'summary': 'Build the product name from Size / Thickness / Origin and report sales by them.',
     'description': """

@@ -43,6 +43,11 @@ class ProductTemplate(models.Model):
     @api.model
     def _tile_name(self, name, size, thickness, origin, known=None):
         known = self._tile_known_parts() if known is None else known
+        if isinstance(name, dict):
+            # Duplicating a product passes the name in every language at once.
+            return type(name)({
+                lang: value and self._tile_name(value, size, thickness, origin, known)
+                for lang, value in name.items()})
         design = strip_parts(name, known)
         return build_name(design, size.name, thickness.name, origin.name)
 

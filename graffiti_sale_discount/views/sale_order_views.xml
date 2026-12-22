@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_order_form_fixed_discount" model="ir.ui.view">
+        <field name="name">sale.order.form.fixed.discount</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <!-- The flag must be in the view, or the client drops it on save. -->
+            <xpath expr="//list[@name='sol_list']/column[@name='sol_qty']" position="before">
+                <field name="is_fixed_discount_line" column_invisible="True"/>
+            </xpath>
+            <xpath expr="//list[@name='sol_list']//field[@name='price_unit']" position="attributes">
+                <attribute name="readonly" add="is_fixed_discount_line" separator=" or "/>
+            </xpath>
+            <xpath expr="//list[@name='sol_list']//field[@name='product_uom_qty']" position="attributes">
+                <attribute name="readonly" add="is_fixed_discount_line" separator=" or "/>
+            </xpath>
+            <xpath expr="//group[@name='sale_total']/field[@name='tax_totals']" position="before">
+                <group name="fixed_discount_group" class="m-0 w-100">
+                    <field name="fixed_discount" string="Discount" readonly="state == 'cancel' or locked"/>
+                    <field name="fixed_discount_basis" nolabel="1" colspan="2" invisible="not fixed_discount"
+                           readonly="state == 'cancel' or locked"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

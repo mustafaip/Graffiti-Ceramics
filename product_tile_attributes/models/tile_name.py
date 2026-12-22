@@ -107,9 +107,20 @@ def strip_parts(name, known):
     """
     # Only a dash with spaces around it is the separator ("Gold-Lux" stays).
     parts = re.split(r'\s+-\s+', (name or '').strip())
-    while len(parts) > 1 and parts[-1].strip().lower() in known:
-        parts.pop()
-    return SEP.join(p.strip() for p in parts).strip()
+    copy_mark = ''
+    while len(parts) > 1:
+        last = parts[-1].strip()
+        # Odoo's Duplicate adds "(copy)" at the end: "... - Turkey (copy)".
+        # It belongs to the design: "Adresia (copy) - ... - Turkey".
+        mark = re.match(r'^(.*\S)\s*(\([^()]*\))$', last)
+        if last.lower() in known:
+            parts.pop()
+        elif mark and mark.group(1).lower() in known:
+            copy_mark = ' ' + mark.group(2) + copy_mark
+            parts.pop()
+        else:
+            break
+    return SEP.join(p.strip() for p in parts).strip() + copy_mark
 
 
 def build_name(design, size=None, thickness=None, origin=None):

@@ -10,10 +10,7 @@
             <xpath expr="//list[@name='sol_list']/column[@name='sol_qty']" position="after">
                 <field name="box_conversion_active" column_invisible="True"/>
                 <field name="box_entry_active" column_invisible="True"/>
-                <!-- Unit of the quantity, the price and the total. -->
-                <field name="sell_by" string="Sell by" optional="show" width="80px"
-                       invisible="display_type or not box_conversion_active"
-                       readonly="product_uom_readonly or is_downpayment"/>
+                <field name="box_unit_name" column_invisible="True"/>
                 <!-- Type Pcs, Boxes or the quantity: the others follow. -->
                 <field name="piece_qty" string="Pcs" optional="show"
                        invisible="display_type or not box_conversion_active"
@@ -22,11 +19,22 @@
                        invisible="display_type or not box_entry_active"
                        readonly="is_downpayment"/>
                 <field name="box_area_qty" optional="show"
-                       invisible="display_type or not box_conversion_active"/>
+                       invisible="display_type or not box_conversion_active or box_unit_name != 'SQM'"/>
             </xpath>
-            <!-- "Sell by" already shows the unit. -->
+            <!-- One "Unit" column: SQM / Pcs / Box to choose from for tiles, the
+                 product's own unit (Units, Running Mtr...) for all others. -->
+            <xpath expr="//list[@name='sol_list']/column[@name='sol_uom']" position="attributes">
+                <attribute name="string">Sell by</attribute>
+                <attribute name="width">90px</attribute>
+                <attribute name="groups"/>
+            </xpath>
+            <xpath expr="//list[@name='sol_list']/column[@name='sol_uom']/field[@name='product_uom_id']" position="before">
+                <field name="sell_by" string="Sell by" widget="box_sell_by"
+                       invisible="display_type or not box_conversion_active"
+                       readonly="product_uom_readonly or is_downpayment"/>
+            </xpath>
             <xpath expr="//list[@name='sol_list']/column[@name='sol_uom']/field[@name='product_uom_id']" position="attributes">
-                <attribute name="optional">hide</attribute>
+                <attribute name="invisible">display_type or box_conversion_active</attribute>
             </xpath>
         </field>
     </record>

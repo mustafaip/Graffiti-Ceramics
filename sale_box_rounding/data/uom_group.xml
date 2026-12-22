@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Settings > "Units of Measure & Packagings": without it Odoo hides the
+         unit (SQM, Units, Running Mtr...) on order lines and on every PDF. -->
+    <record id="base.group_user" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('uom.group_uom'))]"/>
+    </record>
+</odoo>

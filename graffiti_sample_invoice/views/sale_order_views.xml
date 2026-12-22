@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_order_form_sample" model="ir.ui.view">
+        <field name="name">sale.order.form.sample</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='order_details']/field[@name='payment_term_id']" position="after">
+                <field name="is_sample" readonly="state in ['cancel', 'sale']"/>
+            </xpath>
+            <xpath expr="//list[@name='sol_list']//field[@name='price_unit']" position="attributes">
+                <attribute name="readonly" add="parent.is_sample" separator=" or "/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_sales_order_filter_sample" model="ir.ui.view">
+        <field name="name">sale.order.filter.sample</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='my_sale_orders_filter']" position="after">
+                <separator/>
+                <filter name="sample" string="Samples (Free of Cost)" domain="[('is_sample', '=', True)]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

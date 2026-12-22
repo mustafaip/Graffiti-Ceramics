@@ -82,6 +82,17 @@ def normalize(driver, value, sqm_per_piece, pieces_per_box, qty_digits=2):
     }
 
 
+def split(qty, sqm_per_piece, pieces_per_box, qty_digits=2):
+    """(pieces, boxes) in `qty`, without rounding up to full boxes. A whole
+    number of pieces is recognised although `qty` itself was rounded (3 pieces
+    of 0.333 are stored as 1.00)."""
+    pieces = qty / sqm_per_piece
+    if round(round(pieces) * sqm_per_piece, qty_digits) == round(qty, qty_digits):
+        pieces = round(pieces)
+    pieces = round(pieces, 2)
+    return pieces, round(pieces / pieces_per_box, 2) if pieces_per_box else 0
+
+
 def compute(driver, value, sqm_per_piece, pieces_per_box, sell_by='sqm',
             full_boxes=True, qty_digits=2, pieces_hint=None):
     """Like `normalize`, for a line sold by 'sqm', 'pcs' or 'box'.

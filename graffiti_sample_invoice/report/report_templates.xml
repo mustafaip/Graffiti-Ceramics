@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="report_invoice_document_sample" inherit_id="account.report_invoice_document">
+        <xpath expr="//t[@name='invoice_title']" position="attributes">
+            <attribute name="t-if">not o.is_sample</attribute>
+        </xpath>
+        <xpath expr="//t[@name='invoice_title']" position="after">
+            <t t-if="o.is_sample">Sample Invoice</t>
+        </xpath>
+        <xpath expr="//t[@name='draft_invoice_title']" position="attributes">
+            <attribute name="t-if">not o.is_sample</attribute>
+        </xpath>
+        <xpath expr="//t[@name='draft_invoice_title']" position="after">
+            <t t-if="o.is_sample">Draft Sample Invoice</t>
+        </xpath>
+        <xpath expr="//div[@id='informations']" position="inside">
+            <div t-if="o.is_sample" class="col" name="sample_foc">
+                <strong>Type</strong>
+                <div>Sample - Free of Cost</div>
+            </div>
+        </xpath>
+    </template>
+
+    <template id="report_saleorder_document_sample" inherit_id="sale.report_saleorder_document">
+        <xpath expr="//div[@id='informations']" position="inside">
+            <div t-if="doc.is_sample" class="col" name="sample_foc">
+                <strong>Type</strong>
+                <div>Sample - Free of Cost</div>
+            </div>
+        </xpath>
+    </template>
+</odoo>

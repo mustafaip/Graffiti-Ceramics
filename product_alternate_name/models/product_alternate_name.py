@@ -60,6 +60,19 @@ class ProductAlternateName(models.Model):
             ).browse(missing)._sync_primary_alternate_name()
 
     @api.model
+    def get_regular_name(self, product_tmpl_id):
+        """The regular-name entry of a product just created from an order or
+        invoice line, as the web client expects a many2one value."""
+        template = self.env["product.template"].browse(product_tmpl_id)
+        template.check_access("read")
+        domain = [("product_tmpl_id", "=", template.id), ("is_primary", "=", True)]
+        entry = self.search(domain, limit=1)
+        if not entry:
+            template._sync_primary_alternate_name()
+            entry = self.search(domain, limit=1)
+        return {"id": entry.id, "display_name": entry.name}
+
+    @api.model
     def name_search(self, name="", domain=None, operator="ilike", limit=100):
         # Dropdown searches can run on a read-only cursor: never write there
         # (the upgrade migration repairs existing data in that case).

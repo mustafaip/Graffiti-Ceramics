@@ -47,6 +47,7 @@ class ProductTemplate(models.Model):
             'list_price': rec.list_price,
             'standard_price': rec.standard_price,
             'uom_name': rec.uom_id.name,
+            **self._oc_uom_definition(rec.uom_id),
             'sale_ok': rec.sale_ok,
             'active': rec.active,
             'categ_name': rec.categ_id.complete_name or False,

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'Sale Box Rounding (SQM / Pieces / Boxes)',
-    'version': '20.0.1.2.0',
+    'version': '20.0.1.3.0',
     'category': 'Sales',
     'summary': 'Sell by SQM, Pcs or Box; round up to whole boxes or allow loose pieces.',
     'description': """
@@ -42,9 +42,15 @@ left completely untouched.
     'license': 'LGPL-3',
     'depends': ['sale'],
     'data': [
+        'data/uom_group.xml',
         'views/product_views.xml',
         'views/sale_order_views.xml',
     ],
+    'assets': {
+        'web.assets_backend': [
+            'sale_box_rounding/static/src/js/box_sell_by_field.js',
+        ],
+    },
     'installable': True,
     'application': False,
     'auto_install': False,

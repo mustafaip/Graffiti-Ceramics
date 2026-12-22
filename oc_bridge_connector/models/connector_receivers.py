@@ -6,6 +6,8 @@ from datetime import datetime
 from odoo import Command, models
 from odoo.exceptions import UserError
 
+from .connector_mixin import OC_SALE_OPTION_FIELDS
+
 _logger = logging.getLogger(__name__)
 
 # Plain product fields copied as-is when the field exists on BOTH sides
@@ -263,7 +265,20 @@ class OcConnectorReceivers(models.AbstractModel):
         return {'local_id': local_id, 'outcome': outcome}
 
     # ---- product helpers ----------------------------------------------------
-    def _oc_find_uom(self, name):
+    def _oc_find_uom(self, name, definition=None):
+        """Unit by name. When it does not exist here and the sender told how it
+        is defined, it is created; older senders do not tell (-> not found)."""
+        uom = self._oc_search_uom(name)
+        if uom or not name or not definition:
+            return uom
+        Uom = self.with_context(oc_connector_sync=True).env['uom.uom'].sudo()
+        vals = {'name': name}
+        if definition.get('name'):
+            relative = self._oc_search_uom(definition['name']) or Uom.create({'name': definition['name']})
+            vals.update(relative_uom_id=relative.id, relative_factor=definition.get('factor') or 1.0)
+        return Uom.create(vals)
+
+    def _oc_search_uom(self, name):
         if not name:
             return self.env['uom.uom']
         domain = [('name', '=ilike', name)]
@@ -276,7 +291,7 @@ class OcConnectorReceivers(models.AbstractModel):
         every product, so they are found by size, never by name."""
         kind, factor = line.get('uom_kind'), line.get('uom_factor')
         if not kind or not factor:
-            return self._oc_find_uom(line.get('uom_name'))
+            return self._oc_find_uom(line.get('uom_name'), line.get('uom_relative'))
         if 'box_kind' not in self.env['uom.uom']._fields:
             raise UserError(
                 f"'{product.display_name}' is sold by {line.get('uom_name')}: install / upgrade "
@@ -422,7 +437,7 @@ class OcConnectorReceivers(models.AbstractModel):
         }
         if 'purchase_ok' in data and 'purchase_ok' in Template._fields:
             vals['purchase_ok'] = data['purchase_ok']
-        uom = self._oc_find_uom(data.get('uom_name'))
+        uom = self._oc_find_uom(data.get('uom_name'), data.get('uom_relative'))
         if uom:
             vals['uom_id'] = uom.id
         elif data.get('uom_name'):
@@ -540,6 +555,15 @@ class OcConnectorReceivers(models.AbstractModel):
         if early:
             return early
 
+        # Losing a discount or a free sample would change what the customer pays:
+        # hold the order instead (it is retried).
+        for key, module in (('is_sample', 'Sample Invoices (Free of Cost)'),
+                            ('fixed_discount', 'Quotation Fixed Discount')):
+            if data.get(key) and key not in self.env['sale.order']._fields:
+                raise UserError(
+                    f"Order {ref} uses '{module}', which is not installed here. "
+                    f"Install it; the order will be retried.")
+
         # Resolve every product FIRST, so a missing one fails the job cleanly
         # (and it is retried once the product has synced) instead of leaving a
         # half-built order or silently creating a line with no product.
@@ -587,6 +611,9 @@ class OcConnectorReceivers(models.AbstractModel):
             'client_order_ref': ref,  # keeps Community's SO number visible
             'note': data.get('note'),
         }
+        options = {k: data[k] for k in OC_SALE_OPTION_FIELDS
+                   if k in data and k in self.env['sale.order']._fields}
+        vals.update(options)
         for key in ('validity_date', 'commitment_date', 'date_order'):
             value = _oc_parse_date(data.get(key), date_only=key == 'validity_date')
             if value and key in self.env['sale.order']._fields:
@@ -601,13 +628,15 @@ class OcConnectorReceivers(models.AbstractModel):
 
         Order = self.env['sale.order'].sudo()
         order = self._oc_existing_record('sale.order', domain, remote_id)
-        order_ctx = Order.with_context(oc_connector_sync=True)
+        # The discount is applied once, when all lines are there.
+        order_ctx = Order.with_context(oc_connector_sync=True, skip_fixed_discount_sync=True)
         if order and order.state in ('sale', 'done', 'cancel'):
             # Confirmed here (e.g. auto-confirmed): its lines can't be rebuilt.
             # Re-sends without a real change (Community writes the order on
             # confirmation, invoicing...) are fine; a real change is reported.
-            if self._oc_sale_lines_signature(order.order_line) != \
-                    self._oc_sale_lines_signature(line_vals):
+            if self._oc_sale_lines_signature(order._oc_product_lines()) != \
+                    self._oc_sale_lines_signature(line_vals) \
+                    or any(order[k] != v for k, v in options.items()):
                 raise UserError(
                     f"Sales order {order.name} is already confirmed/cancelled here, so the "
                     f"line changes from Community ({ref}) were NOT applied. Update it here manually.")
@@ -623,10 +652,15 @@ class OcConnectorReceivers(models.AbstractModel):
             order = order_ctx.create(vals)
             outcome = 'created'
 
-        Line = self.env['sale.order.line'].sudo().with_context(oc_connector_sync=True)
+        Line = self.env['sale.order.line'].sudo().with_context(
+            oc_connector_sync=True, skip_fixed_discount_sync=True)
         for lv in line_vals:
             Line.with_context(skip_box_rounding='piece_qty' in lv).create(
                 dict(lv, order_id=order.id))
+
+        order_ctx = Order.with_context(oc_connector_sync=True)
+        if 'fixed_discount' in options:
+            order_ctx.browse(order.id)._sync_fixed_discount_line()
 
         # Auto-confirm, only if the toggle is on AND Community's order is itself
         # confirmed. NEVER during the initial sync (link-only): replaying old

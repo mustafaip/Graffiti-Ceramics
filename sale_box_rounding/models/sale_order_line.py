@@ -7,6 +7,8 @@ from .product import SELL_BY
 # Writing any of these can change the box maths.
 BOX_TRIGGER_FIELDS = {'product_uom_qty', 'box_qty', 'piece_qty', 'product_id',
                       'product_uom_id', 'sell_by'}
+# Units shown as "SQM".
+SQM_NAMES = {'sqm', 'sq.m', 'sq m', 'm2', 'm²', 'square meter', 'square metre'}
 # Which field the user actually typed -> which driver the maths starts from.
 DRIVERS = (('product_uom_qty', 'qty'), ('box_qty', 'boxes'), ('piece_qty', 'pieces'))
 
@@ -28,6 +30,9 @@ class SaleOrderLine(models.Model):
     box_area_qty = fields.Float(
         string='SQM', digits='Product Unit', compute='_compute_box_area_qty',
         help='The line in the product unit: this is what leaves the stock.')
+    box_unit_name = fields.Char(
+        compute='_compute_box_unit_name',
+        help="The product's own unit, shown in Sell By (SQM, Running Mtr...).")
     box_conversion_active = fields.Boolean(compute='_compute_box_conversion_active')
     box_entry_active = fields.Boolean(compute='_compute_box_conversion_active')
 
@@ -98,6 +103,14 @@ class SaleOrderLine(models.Model):
         for line in self:
             active = line._box_is_active(line.product_id, line.product_uom_id)
             line.sell_by = active and line.product_id._box_sell_by(line.product_uom_id)
+
+    @api.depends('product_id')
+    def _compute_box_unit_name(self):
+        sqm = self.env.ref('uom.product_uom_square_meter', raise_if_not_found=False)
+        for line in self:
+            uom = line.product_id.uom_id
+            is_sqm = uom == sqm or (uom.name or '').strip().lower() in SQM_NAMES
+            line.box_unit_name = 'SQM' if is_sqm else uom.name
 
     @api.depends('product_id', 'product_uom_id', 'product_uom_qty', 'display_type')
     def _compute_box_area_qty(self):

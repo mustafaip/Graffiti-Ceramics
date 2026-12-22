@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 from odoo import api, fields, models
 
+from . import box_math
+
 SQM_PER_PIECE_HELP = (
     'Area (in the product\'s unit, normally SQM) of ONE piece, e.g. 0.72.')
 PIECES_PER_BOX_HELP = (
@@ -73,6 +75,17 @@ class ProductProduct(models.Model):
             return False
         factor = size if kind == 'pcs' else size * per_box
         return kind if round(uom.sudo().relative_factor, 6) == round(factor, 6) else False
+
+    def _box_delivery_values(self, qty, uom):
+        """{'pieces', 'boxes'} as text for a delivered quantity, or False. Never
+        rounded up to full boxes: a delivery note shows what really leaves."""
+        size, per_box = self._box_factors()
+        if not qty or not uom or not box_math.can_convert(size, per_box):
+            return False
+        area = uom._compute_quantity(qty, self.uom_id, round=False)
+        digits = self.env['decimal.precision'].precision_get('Product Unit')
+        pieces, boxes = box_math.split(area, size, per_box, digits)
+        return {'pieces': '%g' % pieces, 'boxes': '%g' % boxes if boxes else ''}
 
     def _box_default_uom(self):
         return self._box_uom(self.sell_by or 'sqm') or self.uom_id

@@ -8,6 +8,9 @@ from .connector_queue import MAX_RETRIES
 
 _logger = logging.getLogger(__name__)
 
+# Order options of other modules, sent when installed: free-of-cost sample
+# (graffiti_sample_invoice), fixed discount (graffiti_sale_discount).
+OC_SALE_OPTION_FIELDS = ('is_sample', 'fixed_discount', 'fixed_discount_basis')
 
 
 class OcConnectorMixin(models.AbstractModel):
@@ -96,7 +99,16 @@ class OcConnectorMixin(models.AbstractModel):
         payload = {'uom_name': uom.name}
         if 'box_kind' in uom._fields and uom.box_kind:
             payload.update(uom_kind=uom.box_kind, uom_factor=uom.relative_factor)
+        else:
+            payload.update(self._oc_uom_definition(uom))
         return payload
+
+    @api.model
+    def _oc_uom_definition(self, uom):
+        """What the other side needs to create this unit if it lacks it: a
+        product sold by "Running Mtr" must never arrive as "Units"."""
+        return {'uom_relative': {'name': uom.relative_uom_id.name or False,
+                                 'factor': uom.relative_factor}}
 
     @api.model
     def _oc_build_payload(self, rec, builder_name):
