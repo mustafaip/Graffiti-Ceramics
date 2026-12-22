@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-from odoo import fields, models
+from ast import literal_eval
+
+from odoo import api, fields, models
 from odoo.tools import SQL
 
 
@@ -23,6 +25,18 @@ class SaleReport(models.Model):
             'tile_design': SQL('%s', tmpl.tile_design),
         })
         return res
+
+    @api.model
+    def _brand_report_action(self):
+        """The report behind the menu. It counts confirmed orders; a database
+        that only makes quotations (sale_hide_confirm) has none, so there it
+        counts the quotations."""
+        action = self.env['ir.actions.act_window']._for_xml_id('product_tile_attributes.action_sale_report_brand')
+        if self.env['ir.module.module']._get('sale_hide_confirm').state == 'installed':
+            context = literal_eval(action['context'])
+            context.pop('search_default_Sales', None)
+            action['context'] = dict(context, search_default_filter_not_cancelled=1)
+        return action
 
 
 class AccountInvoiceReport(models.Model):

@@ -93,7 +93,8 @@ class OcConnectorSettings(models.Model):
         dry_run=True sends the same jobs as a PREVIEW: the other side only
         answers "would create" / "already exists"; nothing is changed anywhere.
 
-        Enterprise : UoM, Products, Pricelists, Contacts   (in that order)
+        Enterprise : UoM, Products, Pricelists, Contacts   (in that order), and
+                     the employees when oc_bridge_connector_salesman is installed
         Community  : Contacts, Products, Sales Orders, Purchase Orders
                      (orders last, so their customers / products exist first;
                      cancelled orders are skipped; Purchase Orders only when the
@@ -124,6 +125,8 @@ class OcConnectorSettings(models.Model):
                 ('Pricelists', env['product.pricelist'].sudo().search([])),
                 ('Contacts', partners),
             ]
+            if 'hr.employee' in env and hasattr(env['hr.employee'], '_oc_maybe_push'):
+                steps.append(('Salesmen', env['hr.employee'].sudo().search([])))
         else:
             steps = [
                 ('Contacts', partners),

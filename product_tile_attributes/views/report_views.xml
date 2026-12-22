@@ -55,6 +55,14 @@
         <field name="search_view_id" ref="sale.view_order_product_search"/>
         <field name="context">{'search_default_Sales': 1, 'search_default_group_by_tile_brand': 1, 'group_by': 'tile_brand_id', 'graph_measure': 'price_subtotal', 'pivot_measures': ['product_uom_qty', 'price_subtotal', 'price_total'], 'search_default_filter_order_date': 1}</field>
     </record>
+    <record id="action_sale_report_brand_open" model="ir.actions.server">
+        <field name="name">Sales Analysis By Brands</field>
+        <field name="model_id" ref="sale.model_sale_report"/>
+        <!-- Same group as the menu. Without one Odoo asks for write access, which nobody has on a report. -->
+        <field name="group_ids" eval="[(6, 0, [ref('sales_team.group_sale_manager')])]"/>
+        <field name="state">code</field>
+        <field name="code">action = model._brand_report_action()</field>
+    </record>
     <menuitem id="menu_sale_report_brand" name="Brands" parent="sale.menu_sale_report"
-              action="action_sale_report_brand" sequence="35"/>
+              action="action_sale_report_brand_open" sequence="35"/>
 </odoo>

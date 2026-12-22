@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_order_form_salesman_employee" model="ir.ui.view">
+        <field name="name">sale.order.form.salesman.employee</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <field name="partner_id" position="after">
+                <field name="salesman_employee_id"
+                       options="{'no_create': True, 'no_open': True}"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_sales_order_filter_salesman_employee" model="ir.ui.view">
+        <field name="name">sale.order.search.salesman.employee</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.sale_order_view_search_inherit_quotation"/>
+        <field name="arch" type="xml">
+            <field name="partner_id" position="after">
+                <field name="salesman_employee_id"/>
+                <filter name="group_salesman_employee" string="Salesman"
+                        context="{'group_by': 'salesman_employee_id'}"/>
+            </field>
+        </field>
+    </record>
+</odoo>

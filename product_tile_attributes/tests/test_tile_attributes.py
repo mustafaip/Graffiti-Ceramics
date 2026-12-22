@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from odoo.tools import mute_logger
-from odoo.tests import Form, TransactionCase, tagged
+from odoo.tests import Form, TransactionCase, new_test_user, tagged
 
 from ..models.tile_name import normalize_size, parse_name, size_area
 
@@ -183,3 +183,8 @@ class TestTileAttributes(TransactionCase):
                               ('account.invoice.report', [('move_id', '=', invoice.id)])):
             groups = dict(self.env[model]._read_group(domain, ['tile_brand_id'], ['price_subtotal:sum']))
             self.assertEqual({b: round(v, 2) for b, v in groups.items()}, expected, model)
+
+    def test_brand_menu_opens_for_a_sales_manager(self):
+        manager = new_test_user(self.env, 'brand_menu_manager', groups='sales_team.group_sale_manager')
+        action = self.env.ref('product_tile_attributes.menu_sale_report_brand').action
+        self.assertEqual(action.with_user(manager).run()['res_model'], 'sale.report')

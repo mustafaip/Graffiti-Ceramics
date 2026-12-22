@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Sales > Reporting: filter and group by Salesman -->
+    <record id="sale_report_search_salesman_employee" model="ir.ui.view">
+        <field name="name">sale.report.search.salesman.employee</field>
+        <field name="model">sale.report</field>
+        <field name="inherit_id" ref="sale.view_order_product_search"/>
+        <field name="arch" type="xml">
+            <field name="user_id" position="before">
+                <field name="salesman_employee_id"/>
+            </field>
+            <filter name="User" position="before">
+                <filter string="Salesman" name="group_salesman_employee"
+                        context="{'group_by': 'salesman_employee_id'}"/>
+            </filter>
+        </field>
+    </record>
+
+    <record id="sale_report_list_salesman_employee" model="ir.ui.view">
+        <field name="name">sale.report.list.salesman.employee</field>
+        <field name="model">sale.report</field>
+        <field name="inherit_id" ref="sale.sale_report_view_tree"/>
+        <field name="arch" type="xml">
+            <field name="user_id" position="before">
+                <field name="salesman_employee_id" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <!-- Invoicing > Reporting > Invoices Analysis -->
+    <record id="account_invoice_report_search_salesman_employee" model="ir.ui.view">
+        <field name="name">account.invoice.report.search.salesman.employee</field>
+        <field name="model">account.invoice.report</field>
+        <field name="inherit_id" ref="account.view_account_invoice_report_search"/>
+        <field name="arch" type="xml">
+            <field name="product_categ_id" position="before">
+                <field name="salesman_employee_id"/>
+            </field>
+            <filter name="user" position="before">
+                <filter string="Salesman" name="group_salesman_employee"
+                        context="{'group_by': 'salesman_employee_id'}"/>
+            </filter>
+        </field>
+    </record>
+
+    <!-- Sales > Reporting > Salesmen -->
+    <record id="action_sale_report_salesman_employee" model="ir.actions.act_window">
+        <field name="name">Sales Analysis By Salesmen</field>
+        <field name="res_model">sale.report</field>
+        <field name="view_mode">graph,pivot,list</field>
+        <field name="view_id" ref="sale.sale_report_graph_bar"/>
+        <field name="search_view_id" ref="sale.view_order_product_search"/>
+        <field name="context">{'search_default_Sales': 1, 'search_default_group_salesman_employee': 1, 'group_by': 'salesman_employee_id', 'graph_measure': 'price_subtotal', 'pivot_measures': ['product_uom_qty', 'price_subtotal', 'price_total'], 'search_default_filter_order_date': 1}</field>
+    </record>
+    <record id="action_sale_report_salesman_open" model="ir.actions.server">
+        <field name="name">Sales Analysis By Salesmen</field>
+        <field name="model_id" ref="sale.model_sale_report"/>
+        <!-- Same group as the menu. Without one Odoo asks for write access, which nobody has on a report. -->
+        <field name="group_ids" eval="[(6, 0, [ref('sales_team.group_sale_manager')])]"/>
+        <field name="state">code</field>
+        <field name="code">action = model._salesman_report_action()</field>
+    </record>
+    <menuitem id="menu_sale_report_salesman_employee" name="Salesmen" parent="sale.menu_sale_report"
+              action="action_sale_report_salesman_open" sequence="15"/>
+</odoo>
