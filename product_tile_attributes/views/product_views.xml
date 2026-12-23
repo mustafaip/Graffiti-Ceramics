@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Size / Thickness / Origin right under the product name -->
+    <!-- Size / Thickness / Origin / Brand right under the product name -->
     <record id="product_template_form_tile" model="ir.ui.view">
         <field name="name">product.template.form.tile</field>
         <field name="model">product.template</field>
         <field name="inherit_id" ref="product.product_template_form_view"/>
         <field name="arch" type="xml">
             <div name="options" position="after">
-                <group name="tile_attributes" col="3" class="mt-2 mb-0">
+                <group name="tile_attributes" col="4" class="mt-2 mb-0">
                     <group>
                         <field name="tile_size_id" options="{'no_create_edit': True, 'no_open': True}"
                                placeholder="e.g. 120x240"/>
@@ -20,12 +20,12 @@
                         <field name="tile_origin_id" options="{'no_create_edit': True, 'no_open': True}"
                                placeholder="e.g. Turkey"/>
                     </group>
+                    <group>
+                        <field name="tile_brand_id" options="{'no_create_edit': True, 'no_open': True}"
+                               placeholder="e.g. RAK"/>
+                    </group>
                 </group>
             </div>
-            <field name="categ_id" position="after">
-                <field name="tile_brand_id" options="{'no_create_edit': True, 'no_open': True}"
-                       placeholder="e.g. RAK"/>
-            </field>
         </field>
     </record>
 
